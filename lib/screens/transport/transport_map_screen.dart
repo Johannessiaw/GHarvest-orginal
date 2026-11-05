@@ -8,7 +8,6 @@ import 'package:gharvest/voice_assistant.dart';
 import 'package:gharvest/screens/transport/rider_chat_screen.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 import 'dart:async';
-import 'package:gharvest/screens/transport/transport_type_screen.dart';
 import 'dart:ui' as ui;
 
 /// A live map focused on Ghana showing the user's location and nearby riders
@@ -19,12 +18,10 @@ class TransportMapScreen extends StatefulWidget {
     super.key,
     required this.transportType,
     required this.initialRiderIds,
-    this.role = TransportRole.tracker,
   });
 
   final GhanaTransportType transportType;
   final List<String> initialRiderIds;
-  final TransportRole role;
 
   @override
   State<TransportMapScreen> createState() => _TransportMapScreenState();
@@ -171,11 +168,7 @@ class _TransportMapScreenState extends State<TransportMapScreen>
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: Text(
-          widget.role == TransportRole.driver
-              ? 'Driver - ${widget.transportType.name}'
-              : 'Tracker - ${widget.transportType.name}',
-        ),
+        title: Text(widget.transportType.name),
         backgroundColor: AppColors.primary,
       ),
       body: Column(
@@ -270,9 +263,7 @@ class _TransportMapScreenState extends State<TransportMapScreen>
         _isLoadingLocation
             ? 'Requesting your live location...'
             : active
-            ? widget.role == TransportRole.driver
-                  ? 'Driver GPS active. Your position is saved for offline tracking.'
-                  : 'Tracker active. Last known vehicle positions remain available offline.'
+            ? 'Your location is active on the map. Last known positions remain available offline.'
             : 'Live location is required. Allow location access to use this map.',
       ),
       leading: Icon(

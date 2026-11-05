@@ -4,11 +4,8 @@ import 'package:gharvest/data_models.dart';
 import 'package:gharvest/screens/transport/transport_map_screen.dart';
 
 /// Screen showing all transport types available in Ghana.
-enum TransportRole { driver, tracker }
-
 class TransportTypeScreen extends StatelessWidget {
-  const TransportTypeScreen({super.key, this.role = TransportRole.tracker});
-  final TransportRole role;
+  const TransportTypeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +29,6 @@ class TransportTypeScreen extends StatelessWidget {
                   builder: (_) => TransportMapScreen(
                     transportType: type,
                     initialRiderIds: _ridersFor(type.id),
-                    role: role,
                   ),
                 ),
               );

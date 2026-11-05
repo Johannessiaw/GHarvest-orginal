@@ -3094,32 +3094,7 @@ class MapExplorerScreen extends StatelessWidget {
               style: TextStyle(color: AppColors.muted, fontSize: 16),
             ),
             const SizedBox(height: 32),
-            _RoleModeCard(
-              title: 'Driver mode',
-              subtitle:
-                  'Share live location, follow your route and navigate passengers.',
-              icon: Icons.directions_car_filled_outlined,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      const TransportTypeScreen(role: TransportRole.driver),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            _RoleModeCard(
-              title: 'Tracker mode',
-              subtitle:
-                  'Follow a vehicle, view its last known position and trip progress.',
-              icon: Icons.near_me_outlined,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      const TransportTypeScreen(role: TransportRole.tracker),
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 32),
             _OptionCard(
               title: 'Seek transportation',
               subtitle:
@@ -3158,46 +3133,6 @@ class MapExplorerScreen extends StatelessWidget {
             const SizedBox(height: 20),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _RoleModeCard extends StatelessWidget {
-  const _RoleModeCard({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
-      borderRadius: BorderRadius.circular(18),
-      child: ListTile(
-        onTap: onTap,
-        contentPadding: const EdgeInsets.all(14),
-        leading: CircleAvatar(
-          radius: 24,
-          backgroundColor: AppColors.primary.withValues(alpha: 0.14),
-          child: Icon(icon, color: AppColors.primary),
-        ),
-        title: Text(
-          title,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-        ),
-        subtitle: Text(
-          subtitle,
-          style: const TextStyle(fontSize: 14, height: 1.35),
-        ),
-        trailing: const Icon(Icons.chevron_right),
       ),
     );
   }
