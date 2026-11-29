@@ -26,10 +26,7 @@ class TransportTypeScreen extends StatelessWidget {
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => TransportMapScreen(
-                    transportType: type,
-                    initialRiderIds: _ridersFor(type.id),
-                  ),
+                  builder: (_) => TransportMapScreen(transportType: type),
                 ),
               );
             },
@@ -37,13 +34,6 @@ class TransportTypeScreen extends StatelessWidget {
         },
       ),
     );
-  }
-
-  List<String> _ridersFor(String typeId) {
-    return sampleRiders
-        .where((r) => r.transportTypeId == typeId)
-        .map((r) => r.id)
-        .toList();
   }
 }
 

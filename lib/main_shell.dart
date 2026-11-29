@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/auth_service.dart';
+import 'package:gharvest/signin_screen.dart';
 import 'package:gharvest/notification_screen.dart';
 import 'package:gharvest/marketplace_screen.dart';
 import 'package:gharvest/screens/transport/transport_type_screen.dart';
@@ -19,6 +20,7 @@ import 'package:gharvest/screens/profile/verification_flow_screen.dart';
 import 'package:gharvest/models/community_models.dart';
 import 'package:gharvest/models/verification_models.dart';
 import 'package:gharvest/services/weather_service.dart';
+import 'package:gharvest/state/marketplace_controller.dart';
 import 'package:gharvest/state/theme_controller.dart';
 import 'package:gharvest/voice_assistant_screen.dart';
 import 'package:image_picker/image_picker.dart';
@@ -71,15 +73,10 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
       _messages
         ..clear()
         ..addAll(
-          stored == null || stored.isEmpty
-              ? [(text: 'Is the 50kg maize bag still available?', mine: false)]
-              : stored.map((entry) {
-                  final mine = entry.startsWith('mine:');
-                  return (
-                    text: entry.substring(entry.indexOf(':') + 1),
-                    mine: mine,
-                  );
-                }),
+          (stored ?? const <String>[]).map((entry) {
+            final mine = entry.startsWith('mine:');
+            return (text: entry.substring(entry.indexOf(':') + 1), mine: mine);
+          }),
         );
     });
   }
@@ -128,9 +125,15 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(widget.contactName),
+                Text(
+                  widget.contactName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 Text(
                   widget.subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 11, color: Colors.white70),
                 ),
               ],
@@ -141,11 +144,14 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
           IconButton(
             tooltip: 'Voice call',
             icon: const Icon(Icons.call),
-            onPressed: () async {
-              final uri = Uri.parse('tel:+233240000000');
-              if (await canLaunchUrl(uri)) {
-                await launchUrl(uri);
-              }
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Calling is unavailable until a verified contact number is connected.',
+                  ),
+                ),
+              );
             },
           ),
           IconButton(
@@ -153,9 +159,9 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
             icon: const Icon(Icons.videocam_outlined),
             onPressed: () {
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
+                const SnackBar(
                   content: Text(
-                    'Starting video call with ${widget.contactName}...',
+                    'Video calling is not configured in this app yet.',
                   ),
                 ),
               );
@@ -165,6 +171,13 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
       ),
       body: Column(
         children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              'Messages are saved on this device only and are not delivered to this contact.',
+              style: TextStyle(fontSize: 12, color: AppColors.muted),
+            ),
+          ),
           Expanded(
             child: ListView.builder(
               padding: const EdgeInsets.all(16),
@@ -2002,22 +2015,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Uint8List? _profileImageBytes;
   bool _isEditMode = false;
   bool _showAccountDetails = false;
-  final double _rating = 4.7;
-  final int _totalOrders = 24;
-  final int _verifiedListings = 12;
+  final double _rating = 0;
+  final int _totalOrders = 0;
 
   // Verification state — controls the red verified tick on the profile.
   VerificationStatus _verificationStatus = VerificationStatus.notSubmitted;
 
   bool get _isVerified => _verificationStatus == VerificationStatus.verified;
 
-  String _name = 'Farmer John Doe';
-  String _location = 'Accra, Ghana';
-  String _email = 'john.doe@example.com';
-  String _phone = '+233 24 123 4567';
-  String _residence = 'Nurse of Kings Estate';
-  String _bio =
-      'Experienced farmer with a focus on vegetables and market-grade produce.';
+  String _name = 'Your profile';
+  String _location = 'Not provided';
+  String _email = '';
+  String _phone = '';
+  String _residence = 'Not provided';
+  String _bio = '';
   String _conversationQuery = '';
 
   final Map<String, TextEditingController> _fieldControllers = {};
@@ -2026,6 +2037,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     _loadVerificationStatus();
+    _loadProfileData();
+  }
+
+  Future<void> _loadProfileData() async {
+    await AuthService.instance.restoreSession();
+    if (!mounted) return;
+    final user = AuthService.instance.currentUser;
+    setState(() {
+      if (user != null) {
+        _name = user.name;
+        _email = user.email;
+      }
+      _profileImageBytes = AuthService.instance.profileImageBytes;
+    });
   }
 
   Future<void> _loadVerificationStatus() async {
@@ -2269,13 +2294,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildReferenceProfile(BuildContext context) {
-    final imageProvider = _profileImageBytes != null
+    final ImageProvider? imageProvider = _profileImageBytes != null
         ? MemoryImage(_profileImageBytes!) as ImageProvider
         : _profileImageFile != null
         ? FileImage(_profileImageFile!) as ImageProvider
-        : const NetworkImage(
-            'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-          );
+        : null;
+    final currentName = AuthService.instance.currentUser?.name;
+    final listingCount = context
+        .watch<MarketplaceController>()
+        .allListings
+        .where(
+          (item) =>
+              item.sellerName == currentName ||
+              item.sellerName == 'You (your listing)',
+        )
+        .length;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final background = isDark ? AppColors.darkBackground : Colors.white;
     final card = isDark ? AppColors.darkSurface : const Color(0xFFF7F9F8);
@@ -2300,13 +2333,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 color: card,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(color: Colors.white10),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
               ),
               child: Column(
                 children: [
                   Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      CircleAvatar(radius: 38, backgroundImage: imageProvider),
+                      CircleAvatar(
+                        radius: 38,
+                        backgroundColor: cardLight,
+                        backgroundImage: imageProvider,
+                        child: imageProvider == null
+                            ? Icon(Icons.person, color: white, size: 36)
+                            : null,
+                      ),
                       if (_isVerified)
                         Positioned(
                           right: -3,
@@ -2334,6 +2381,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     children: [
                       Text(
                         _name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           color: white,
                           fontSize: 18,
@@ -2344,28 +2394,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    _isVerified ? 'Verified profile' : 'Profile pending',
+                    _isVerified
+                        ? 'Verified profile'
+                        : _verificationStatus == VerificationStatus.pending
+                        ? 'Verification under review'
+                        : 'Not verified yet',
                     style: TextStyle(color: muted, fontSize: 12),
                   ),
                   Text(
                     _residence,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: TextStyle(color: muted, fontSize: 12),
                   ),
                   const SizedBox(height: 6),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(
-                      5,
-                      (_) => const Icon(
-                        Icons.star,
-                        color: Color(0xFFFFC107),
-                        size: 16,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 3),
                   Text(
-                    '4.7 rating - Trusted producer',
+                    _rating > 0
+                        ? '${_rating.toStringAsFixed(1)} rating'
+                        : 'Ratings appear after completed sales.',
                     style: TextStyle(color: muted, fontSize: 11),
                   ),
                   const SizedBox(height: 16),
@@ -2380,7 +2427,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       _referenceStat(
                         Icons.storefront,
-                        '$_verifiedListings',
+                        '$listingCount',
                         'Listings',
                         green,
                       ),
@@ -2462,6 +2509,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   color: card,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: Colors.white10),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.16),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
                 ),
                 child: Column(
                   children: [
@@ -2531,6 +2585,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             const SizedBox(height: 8),
             _buildConversationList(card, cardLight, white, muted, green),
+            const SizedBox(height: 24),
+            _buildSessionActions(card),
           ],
         ),
       ),
@@ -2564,6 +2620,117 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Widget _buildSessionActions(Color cardColor) {
+    return Consumer<AuthService>(
+      builder: (context, auth, _) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: cardColor,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.14),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              auth.isSignedIn
+                  ? 'Signed in as ${auth.currentUser?.name ?? 'GHarvest user'}'
+                  : 'You are using GHarvest as a guest.',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _signOutFromProfile,
+                    icon: const Icon(Icons.logout),
+                    label: const Text('Sign out'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => _openSignIn(auth),
+                    icon: const Icon(Icons.login),
+                    label: Text(auth.isSignedIn ? 'Switch account' : 'Sign in'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _signOutFromProfile() async {
+    final shouldSignOut = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: const Text('You can sign in again at any time.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Sign out'),
+          ),
+        ],
+      ),
+    );
+    if (shouldSignOut != true || !mounted) return;
+    try {
+      await AuthService.instance.signOut();
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
+        (_) => false,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not sign out: $error')));
+    }
+  }
+
+  Future<void> _openSignIn(AuthService auth) async {
+    if (auth.isSignedIn) {
+      try {
+        await auth.signOut();
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not switch accounts: $error')),
+        );
+        return;
+      }
+    }
+    if (!mounted) return;
+    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
+      (_) => false,
+    );
+  }
+
   Widget _referenceSectionHeader(
     String title,
     String action,
@@ -2574,12 +2741,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          title,
-          style: TextStyle(
-            color: colors.onSurface,
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: colors.onSurface,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
         TextButton(
@@ -2620,6 +2791,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             subtitle: Text(
               value,
+              maxLines: maxLines > 1 ? maxLines : 2,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: colors.onSurface,
                 fontSize: 12,
@@ -2641,31 +2814,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
   ) {
     final conversations = [
       (
-        'K',
-        'Kwame Mensah',
-        'Maize Buyer',
-        'Is the 50kg maize bag still available?',
-        '10:42 AM',
-        '2',
-        true,
-      ),
-      (
-        'A',
-        'Abena Osei',
-        'Logistics Driver',
-        'I can pick up the tomato crates tomorrow.',
-        'Yesterday',
+        'D',
+        'Demo buyer',
+        'Example contact',
+        'Demo chat - messages stay on this device',
+        '',
         '',
         false,
       ),
       (
-        'K',
-        'Kofi Techiman Market',
-        'Wholesaler',
-        'Payment sent for the last batch.',
-        'Mon',
+        'D',
+        'Demo driver',
+        'Example contact',
+        'Demo chat - messages stay on this device',
         '',
-        true,
+        '',
+        false,
+      ),
+      (
+        'D',
+        'Demo buyer',
+        'Example contact',
+        'Demo chat - messages stay on this device',
+        '',
+        '',
+        false,
       ),
     ];
     final visibleConversations = conversations.where((conversation) {
@@ -2675,93 +2848,108 @@ class _ProfileScreenState extends State<ProfileScreen> {
           conversation.$3.toLowerCase().contains(query) ||
           conversation.$4.toLowerCase().contains(query);
     }).toList();
-    return Container(
-      decoration: BoxDecoration(
-        color: card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Column(
-        children: visibleConversations.map((conversation) {
-          return ListTile(
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => ConversationChatScreen(
-                  contactName: conversation.$2,
-                  subtitle: conversation.$3,
-                ),
-              ),
-            ),
-            leading: Stack(
-              children: [
-                CircleAvatar(
-                  backgroundColor: cardLight,
-                  child: Text(
-                    conversation.$1,
-                    style: TextStyle(color: green, fontWeight: FontWeight.bold),
-                  ),
-                ),
-                if (conversation.$7)
-                  const Positioned(
-                    right: 0,
-                    bottom: 0,
-                    child: CircleAvatar(
-                      radius: 5,
-                      backgroundColor: Color(0xFF22C55E),
-                    ),
-                  ),
-              ],
-            ),
-            title: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    conversation.$2,
-                    style: TextStyle(
-                      color: white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            'Example contacts only. Messages are not delivered to other users.',
+            style: TextStyle(color: muted, fontSize: 12),
+          ),
+        ),
+        Container(
+          decoration: BoxDecoration(
+            color: card,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.white10),
+          ),
+          child: Column(
+            children: visibleConversations.map((conversation) {
+              return ListTile(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ConversationChatScreen(
+                      contactName: conversation.$2,
+                      subtitle: conversation.$3,
                     ),
                   ),
                 ),
-                Text(
-                  conversation.$5,
-                  style: TextStyle(color: muted, fontSize: 10),
-                ),
-              ],
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  conversation.$3,
-                  style: TextStyle(color: green, fontSize: 10),
-                ),
-                Text(
-                  conversation.$4,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: muted, fontSize: 11),
-                ),
-              ],
-            ),
-            trailing: conversation.$6.isEmpty
-                ? Icon(Icons.chevron_right, color: muted)
-                : CircleAvatar(
-                    radius: 10,
-                    backgroundColor: green,
-                    child: Text(
-                      conversation.$6,
-                      style: const TextStyle(
-                        color: Color(0xFF0D1410),
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
+                leading: Stack(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: cardLight,
+                      child: Text(
+                        conversation.$1,
+                        style: TextStyle(
+                          color: green,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
-                  ),
-          );
-        }).toList(),
-      ),
+                    if (conversation.$7)
+                      const Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: CircleAvatar(
+                          radius: 5,
+                          backgroundColor: Color(0xFF22C55E),
+                        ),
+                      ),
+                  ],
+                ),
+                title: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        conversation.$2,
+                        style: TextStyle(
+                          color: white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      conversation.$5,
+                      style: TextStyle(color: muted, fontSize: 10),
+                    ),
+                  ],
+                ),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      conversation.$3,
+                      style: TextStyle(color: green, fontSize: 10),
+                    ),
+                    Text(
+                      conversation.$4,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: muted, fontSize: 11),
+                    ),
+                  ],
+                ),
+                trailing: conversation.$6.isEmpty
+                    ? Icon(Icons.chevron_right, color: muted)
+                    : CircleAvatar(
+                        radius: 10,
+                        backgroundColor: green,
+                        child: Text(
+                          conversation.$6,
+                          style: const TextStyle(
+                            color: Color(0xFF0D1410),
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+              );
+            }).toList(),
+          ),
+        ),
+      ],
     );
   }
 

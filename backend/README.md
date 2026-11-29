@@ -15,6 +15,10 @@ LANGUAGE_ID_MODEL=ghananlpcommunity/ghana-speech-id
 
 For local ASR/TTS, configure `LOCAL_ASR_URL` / `LOCAL_TTS_URL`. Keep all provider credentials server-side.
 
+## Marketplace listings
+
+Listings are stored in the backend database and shared through the produce-listing API. Configure `GOOGLE_AI_API_KEY` (and optionally `GOOGLE_AI_MODEL`) in `backend/.env` to enable photo-based listing suggestions. Suggestions are editable; the endpoint returns a clear service-unavailable error when Google AI is not configured.
+
 ## Production rules
 
 - `DEMO_MODE=false` for production.

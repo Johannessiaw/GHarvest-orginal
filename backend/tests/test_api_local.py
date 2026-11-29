@@ -92,6 +92,23 @@ def test_listing_order_and_demo_payment_flow():
         assert paid.json()['payment_status'] == 'paid'
 
 
+def test_listing_category_and_description_are_shared():
+    with TestClient(main.app) as client:
+        headers = {'X-Client-ID': 'shared-listing-farmer'}
+        created = client.post('/api/v1/produce/listings', headers=headers, json={
+            'farmer_name': 'Shared Farm', 'crop': 'White maize', 'category': 'cereals',
+            'description': 'Dry maize harvested this season.', 'quantity': 12, 'unit': 'bags',
+            'asking_price': 300, 'market': 'Techiman'
+        })
+        assert created.status_code == 200
+        listings = client.get('/api/v1/produce/listings', headers=headers)
+        assert listings.status_code == 200, listings.text
+        assert 'results' in listings.json(), listings.text
+        listing = next(item for item in listings.json()['results'] if item['id'] == created.json()['listing_id'])
+        assert listing['category'] == 'cereals'
+        assert listing['description'] == 'Dry maize harvested this season.'
+
+
 def test_profile_and_composite_kofi_tools():
     with TestClient(main.app) as client:
         headers = {'X-Client-ID': 'profile-test'}

@@ -17,6 +17,26 @@ class MarketplaceLandingScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (controller.listingSyncError != null)
+            Card(
+              color: Colors.amber.withValues(alpha: 0.12),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Shared listings are unavailable: ${controller.listingSyncError}',
+                      style: const TextStyle(color: AppColors.text),
+                    ),
+                    TextButton(
+                      onPressed: controller.refreshSharedListings,
+                      child: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           const SizedBox(height: 20),
 
           // ── Hero greeting ──

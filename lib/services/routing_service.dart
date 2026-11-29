@@ -9,11 +9,13 @@ class RoadRoute {
   final List<LatLng> points;
   final double distanceKm;
   final double durationMinutes;
+  final bool isEstimated;
 
   const RoadRoute({
     required this.points,
     required this.distanceKm,
     required this.durationMinutes,
+    this.isEstimated = false,
   });
 }
 
@@ -83,6 +85,7 @@ class RoutingService {
       points: [origin, destination],
       distanceKm: distanceKm,
       durationMinutes: minutes,
+      isEstimated: true,
     );
   }
 

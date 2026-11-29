@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/marketplace_models.dart';
+import '../services/ai_bridge_service.dart';
 
 /// The main view state for the marketplace.
 enum MarketStep {
@@ -46,6 +47,7 @@ class CheckoutSummary {
 class MarketplaceController extends ChangeNotifier {
   MarketplaceController() {
     _restoreLocalData();
+    refreshSharedListings();
   }
 
   static const _listingsKey = 'gharvest_marketplace_listings';
@@ -58,8 +60,17 @@ class MarketplaceController extends ChangeNotifier {
   final List<CartItem> _cart = [];
   final List<Order> _orderHistory = [];
   final List<MarketplaceItem> _userListings = [];
+  final List<MarketplaceItem> _sharedListings = [];
+  String? listingSyncError;
+  final GHarvestAiBridge _marketplaceApi = GHarvestAiBridge();
 
   static const double escrowFeeRate = 0.045; // 4.5% GHarvest commission
+
+  @override
+  void dispose() {
+    _marketplaceApi.dispose();
+    super.dispose();
+  }
 
   // ── Derived state ──────────────────────────────────────────────────
 
@@ -166,8 +177,92 @@ class MarketplaceController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<String> publishUserListing(MarketplaceItem item) async {
+    final response = await _marketplaceApi.publishListing(
+      farmerName: item.sellerName,
+      crop: item.title,
+      category: item.category,
+      description: item.description,
+      quantity: item.stockAvailable.toDouble(),
+      unit: item.unit,
+      askingPrice: item.priceGhc,
+      market: item.location,
+    );
+    final listingId = response['listing_id']?.toString();
+    if (listingId == null || listingId.isEmpty) {
+      throw const AiBridgeException(
+        'The server did not confirm the listing was published.',
+      );
+    }
+    final published = MarketplaceItem(
+      id: listingId,
+      title: item.title,
+      category: item.category,
+      imageBytes: item.imageBytes,
+      isVerified: false,
+      priceGhc: item.priceGhc,
+      unit: item.unit,
+      location: item.location,
+      sellerName: item.sellerName,
+      farmerPhone: item.farmerPhone,
+      distanceKm: item.distanceKm,
+      stockAvailable: item.stockAvailable,
+      deliveryEta: item.deliveryEta,
+      description: item.description,
+      rating: item.rating,
+      tags: item.tags,
+    );
+    _userListings.insert(0, published);
+    _persistLocalData();
+    notifyListeners();
+    return listingId;
+  }
+
+  Future<void> refreshSharedListings() async {
+    try {
+      final response = await _marketplaceApi.listListings();
+      final rows = response['results'];
+      if (rows is! List) {
+        throw const AiBridgeException(
+          'The server returned an invalid marketplace response.',
+        );
+      }
+      _sharedListings
+        ..clear()
+        ..addAll(
+          rows
+              .whereType<Map>()
+              .map((row) {
+                final map = Map<String, dynamic>.from(row);
+                return MarketplaceItem(
+                  id: map['id']?.toString() ?? '',
+                  title: map['crop']?.toString() ?? '',
+                  category: map['category']?.toString() ?? 'staples',
+                  priceGhc: (map['asking_price'] as num?)?.toDouble() ?? 0,
+                  unit: map['unit']?.toString() ?? 'unit',
+                  location: map['market']?.toString() ?? '',
+                  sellerName:
+                      map['farmer_name']?.toString() ?? 'GHarvest farmer',
+                  stockAvailable: (map['quantity'] as num?)?.toInt() ?? 0,
+                  description: map['description']?.toString() ?? '',
+                );
+              })
+              .where((item) => item.id.isNotEmpty),
+        );
+      listingSyncError = null;
+    } on AiBridgeException catch (error) {
+      listingSyncError = error.message;
+    } catch (error) {
+      listingSyncError = 'Could not load shared listings: $error';
+    }
+    notifyListeners();
+  }
+
   List<MarketplaceItem> get allListings => [
     ..._userListings,
+    ..._sharedListings.where(
+      (remote) => !_userListings.any((local) => local.id == remote.id),
+    ),
     ...marketplaceItems,
   ];
 

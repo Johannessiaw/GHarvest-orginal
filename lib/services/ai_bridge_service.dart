@@ -158,6 +158,74 @@ class GHarvestAiBridge {
     return AiReply.fromJson(_decode(response));
   }
 
+  Future<Map<String, String>> suggestListingFromPhoto(
+    Uint8List imageBytes,
+  ) async {
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/v1/produce/suggest-from-photo'),
+    );
+    request.headers.addAll({
+      'Accept': 'application/json',
+      'X-Client-ID': await _getClientId(),
+    });
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'image',
+        imageBytes,
+        filename: 'produce.jpg',
+      ),
+    );
+    final response = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 25));
+    final decoded = _decode(await http.Response.fromStream(response));
+    return {
+      'crop': decoded['crop']?.toString() ?? '',
+      'category': decoded['category']?.toString() ?? 'staples',
+      'description': decoded['description']?.toString() ?? '',
+    };
+  }
+
+  Future<Map<String, dynamic>> publishListing({
+    required String farmerName,
+    required String crop,
+    required String category,
+    required String description,
+    required double quantity,
+    required String unit,
+    required double askingPrice,
+    required String market,
+  }) async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/v1/produce/listings'),
+          headers: await _headers(json: true),
+          body: jsonEncode({
+            'farmer_name': farmerName,
+            'crop': crop,
+            'category': category,
+            'description': description,
+            'quantity': quantity,
+            'unit': unit,
+            'asking_price': askingPrice,
+            'market': market,
+          }),
+        )
+        .timeout(const Duration(seconds: 10));
+    return _decode(response);
+  }
+
+  Future<Map<String, dynamic>> listListings() async {
+    final response = await _client
+        .get(
+          Uri.parse('$baseUrl/api/v1/produce/listings'),
+          headers: await _headers(),
+        )
+        .timeout(const Duration(seconds: 10));
+    return _decode(response);
+  }
+
   Future<VoiceReply> voice({
     required File audioFile,
     required String language,

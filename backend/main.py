@@ -58,6 +58,8 @@ LOCAL_ASR_URL = os.getenv("LOCAL_ASR_URL", "").strip()
 LOCAL_TTS_URL = os.getenv("LOCAL_TTS_URL", "").strip()
 LOCAL_LLM_URL = os.getenv("LOCAL_LLM_URL", "").strip()
 LOCAL_VISION_URL = os.getenv("LOCAL_VISION_URL", "").strip()
+GOOGLE_AI_API_KEY = os.getenv("GOOGLE_AI_API_KEY", "").strip()
+GOOGLE_AI_MODEL = os.getenv("GOOGLE_AI_MODEL", "gemini-2.5-flash").strip()
 LOCAL_LLM_TOKEN = os.getenv("LOCAL_LLM_TOKEN", "").strip()
 LOCAL_ASR_MODEL = os.getenv("LOCAL_ASR_MODEL", "").strip()
 LANGUAGE_ID_URL = os.getenv("LANGUAGE_ID_URL", "").strip()
@@ -216,6 +218,11 @@ class DiagnosisRequest(BaseModel):
 class ProduceListingRequest(BaseModel):
     farmer_name: str = Field(min_length=1, max_length=120)
     crop: str = Field(min_length=1, max_length=120)
+    category: str = Field(
+        default="staples",
+        pattern="^(tubers|cereals|legumes|vegetables|fruits|staples)$",
+    )
+    description: str = Field(default="", max_length=500)
     quantity: float = Field(gt=0, le=1_000_000)
     unit: str = Field(default="bags", min_length=1, max_length=40)
     asking_price: float = Field(gt=0, le=100_000_000)
@@ -333,7 +340,9 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS listings(
                 id TEXT PRIMARY KEY, farmer_name TEXT NOT NULL, crop TEXT NOT NULL, quantity REAL NOT NULL,
                 unit TEXT NOT NULL, asking_price REAL NOT NULL, market TEXT NOT NULL, latitude REAL, longitude REAL,
-                status TEXT NOT NULL DEFAULT 'active', seller_client_id TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                status TEXT NOT NULL DEFAULT 'active', seller_client_id TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'staples', description TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS buyers(
                 id TEXT PRIMARY KEY, name TEXT NOT NULL, location TEXT NOT NULL, crops TEXT NOT NULL,
@@ -391,6 +400,8 @@ def migrate_existing_schema(conn: sqlite3.Connection) -> None:
 
     ensure("listings", "seller_client_id", "TEXT NOT NULL DEFAULT ''")
     ensure("listings", "updated_at", "TEXT NOT NULL DEFAULT ''")
+    ensure("listings", "category", "TEXT NOT NULL DEFAULT 'staples'")
+    ensure("listings", "description", "TEXT NOT NULL DEFAULT ''")
     ensure("orders", "unit_price", "REAL NOT NULL DEFAULT 0")
     ensure("orders", "total_amount", "REAL NOT NULL DEFAULT 0")
     ensure("orders", "payment_provider", "TEXT NOT NULL DEFAULT ''")
@@ -1800,13 +1811,93 @@ async def create_listing(request: ProduceListingRequest, x_client_id: Optional[s
     conn = db()
     try:
         conn.execute(
-            "INSERT INTO listings(id,farmer_name,crop,quantity,unit,asking_price,market,latitude,longitude,seller_client_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-            (listing_id, request.farmer_name.strip(), request.crop.strip(), request.quantity, request.unit.strip(), request.asking_price, request.market.strip(), request.latitude, request.longitude, client_id, now, now),
+            "INSERT INTO listings(id,farmer_name,crop,quantity,unit,asking_price,market,latitude,longitude,seller_client_id,category,description,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (listing_id, request.farmer_name.strip(), request.crop.strip(), request.quantity, request.unit.strip(), request.asking_price, request.market.strip(), request.latitude, request.longitude, client_id, request.category, request.description.strip(), now, now),
         )
         conn.commit()
         return {"ok": True, "listing_id": listing_id, "status": "active"}
     finally:
         conn.close()
+
+
+@app.post("/api/v1/produce/suggest-from-photo")
+async def suggest_listing_from_photo(
+    image: UploadFile = File(...),
+    x_client_id: Optional[str] = Header(None),
+):
+    client_id = client_from_header(x_client_id)
+    await enforce_rate_limit(client_id, "listing-photo", 8)
+    if not GOOGLE_AI_API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="Google AI is not configured. Set GOOGLE_AI_API_KEY in backend/.env.",
+        )
+    image_bytes = await image.read(8 * 1024 * 1024 + 1)
+    if not image_bytes or len(image_bytes) > 8 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Photo must be under 8 MB.")
+    content_type = (image.content_type or "").lower()
+    if content_type == "application/octet-stream":
+        if image_bytes.startswith(b"\xff\xd8\xff"):
+            content_type = "image/jpeg"
+        elif image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+            content_type = "image/png"
+        elif image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP":
+            content_type = "image/webp"
+    if content_type not in {"image/jpeg", "image/png", "image/webp"}:
+        raise HTTPException(status_code=415, detail="Upload a JPEG, PNG, or WebP photo.")
+
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{GOOGLE_AI_MODEL}:generateContent"
+    )
+    prompt = (
+        "Inspect this produce photo and suggest a marketplace listing. "
+        "Return only JSON with keys crop (short produce name), category "
+        "(one of tubers, cereals, legumes, vegetables, fruits, staples), "
+        "and description (one concise factual sentence). Do not claim organic, "
+        "quality grade, freshness, or origin unless visually certain; prefer "
+        "uncertain wording. Choose staples if classification is unclear."
+    )
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.post(
+                url,
+                headers={"x-goog-api-key": GOOGLE_AI_API_KEY},
+                json={
+                    "contents": [{
+                        "parts": [
+                            {"text": prompt},
+                            {
+                                "inline_data": {
+                                    "mime_type": content_type,
+                                    "data": base64.b64encode(image_bytes).decode("ascii"),
+                                }
+                            },
+                        ]
+                    }],
+                    "generationConfig": {"responseMimeType": "application/json"},
+                },
+            )
+        response.raise_for_status()
+        payload = response.json()
+        text = payload["candidates"][0]["content"]["parts"][0]["text"]
+        suggestion = json.loads(text)
+        if not isinstance(suggestion, dict):
+            raise ValueError("Google AI returned a non-object suggestion.")
+        category = suggestion.get("category")
+        if category not in {"tubers", "cereals", "legumes", "vegetables", "fruits", "staples"}:
+            category = "staples"
+        crop = str(suggestion.get("crop", "")).strip()[:120]
+        description = str(suggestion.get("description", "")).strip()[:500]
+        if not crop or not description:
+            raise ValueError("Google AI returned incomplete listing suggestions.")
+        return {"crop": crop, "category": category, "description": description}
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        logger.warning("Google AI listing photo suggestion failed: %s", exc)
+        raise HTTPException(
+            status_code=502,
+            detail="Google AI could not suggest listing details from that photo.",
+        ) from exc
 
 
 @app.get("/api/v1/produce/listings")
