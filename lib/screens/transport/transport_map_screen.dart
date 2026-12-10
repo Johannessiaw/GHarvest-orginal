@@ -147,12 +147,7 @@ class _TransportMapScreenState extends State<TransportMapScreen>
           Expanded(
             child: Stack(
               children: [
-                Positioned.fill(
-                  child: Image.asset(
-                    'assets/images/map.jpg',
-                    fit: BoxFit.cover,
-                  ),
-                ),
+                Positioned.fill(child: ColoredBox(color: Color(0xFFE8EDE3))),
                 FlutterMap(
                   mapController: _mapController,
                   options: MapOptions(
@@ -168,14 +163,11 @@ class _TransportMapScreenState extends State<TransportMapScreen>
                     ),
                   ),
                   children: [
-                    Opacity(
-                      opacity: 0.72,
-                      child: TileLayer(
-                        urlTemplate:
-                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'com.gharvest.app',
-                        errorTileCallback: (_, _, _) {},
-                      ),
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.gharvest.app',
+                      errorTileCallback: (_, _, _) {},
                     ),
                     if (_route != null)
                       PolylineLayer(

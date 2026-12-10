@@ -52,6 +52,8 @@ class MarketplaceController extends ChangeNotifier {
 
   static const _listingsKey = 'gharvest_marketplace_listings';
   static const _ordersKey = 'gharvest_marketplace_orders';
+  static const _moderatedCategoriesKey = 'gharvest_moderated_categories';
+  static const _hiddenListingsKey = 'gharvest_hidden_listings';
 
   MarketStep step = MarketStep.home;
   String searchQuery = '';
@@ -61,6 +63,8 @@ class MarketplaceController extends ChangeNotifier {
   final List<Order> _orderHistory = [];
   final List<MarketplaceItem> _userListings = [];
   final List<MarketplaceItem> _sharedListings = [];
+  final Map<String, String> _moderatedCategories = {};
+  final Set<String> _hiddenListingIds = {};
   String? listingSyncError;
   final GHarvestAiBridge _marketplaceApi = GHarvestAiBridge();
 
@@ -203,6 +207,8 @@ class MarketplaceController extends ChangeNotifier {
       priceGhc: item.priceGhc,
       unit: item.unit,
       location: item.location,
+      latitude: item.latitude,
+      longitude: item.longitude,
       sellerName: item.sellerName,
       farmerPhone: item.farmerPhone,
       distanceKm: item.distanceKm,
@@ -241,6 +247,8 @@ class MarketplaceController extends ChangeNotifier {
                   priceGhc: (map['asking_price'] as num?)?.toDouble() ?? 0,
                   unit: map['unit']?.toString() ?? 'unit',
                   location: map['market']?.toString() ?? '',
+                  latitude: (map['latitude'] as num?)?.toDouble(),
+                  longitude: (map['longitude'] as num?)?.toDouble(),
                   sellerName:
                       map['farmer_name']?.toString() ?? 'GHarvest farmer',
                   stockAvailable: (map['quantity'] as num?)?.toInt() ?? 0,
@@ -258,13 +266,78 @@ class MarketplaceController extends ChangeNotifier {
     notifyListeners();
   }
 
-  List<MarketplaceItem> get allListings => [
-    ..._userListings,
-    ..._sharedListings.where(
-      (remote) => !_userListings.any((local) => local.id == remote.id),
-    ),
-    ...marketplaceItems,
-  ];
+  List<MarketplaceItem> get allListings =>
+      [
+            ..._userListings,
+            ..._sharedListings.where(
+              (remote) => !_userListings.any((local) => local.id == remote.id),
+            ),
+            ...marketplaceItems,
+          ]
+          .where((item) => !_hiddenListingIds.contains(item.id))
+          .map(
+            (item) => _moderatedCategories.containsKey(item.id)
+                ? _withCategory(item, _moderatedCategories[item.id]!)
+                : item,
+          )
+          .toList();
+
+  Future<void> reclassifyListing(String listingId, String category) async {
+    if (!marketCategories.any((item) => item.id == category) &&
+        !marketServices.any((item) => item.id == category)) {
+      throw ArgumentError.value(category, 'category', 'Unknown category.');
+    }
+    if (!allListings.any((item) => item.id == listingId)) return;
+    final previous = _moderatedCategories[listingId];
+    _moderatedCategories[listingId] = category;
+    try {
+      await _persistModerationData();
+    } catch (_) {
+      if (previous == null) {
+        _moderatedCategories.remove(listingId);
+      } else {
+        _moderatedCategories[listingId] = previous;
+      }
+      rethrow;
+    }
+    notifyListeners();
+  }
+
+  Future<void> hideListing(String listingId) async {
+    if (!allListings.any((item) => item.id == listingId)) return;
+    _hiddenListingIds.add(listingId);
+    try {
+      await _persistModerationData();
+    } catch (_) {
+      _hiddenListingIds.remove(listingId);
+      rethrow;
+    }
+    notifyListeners();
+  }
+
+  MarketplaceItem _withCategory(MarketplaceItem item, String category) =>
+      MarketplaceItem(
+        id: item.id,
+        title: item.title,
+        category: category,
+        imageUrl: item.imageUrl,
+        imageBytes: item.imageBytes,
+        isVerified: item.isVerified,
+        priceGhc: item.priceGhc,
+        unit: item.unit,
+        location: item.location,
+        latitude: item.latitude,
+        longitude: item.longitude,
+        sellerName: item.sellerName,
+        farmerPhone: item.farmerPhone,
+        distanceKm: item.distanceKm,
+        stockAvailable: item.stockAvailable,
+        deliveryEta: item.deliveryEta,
+        description: item.description,
+        rating: item.rating,
+        tags: item.tags,
+        isAvailable: item.isAvailable,
+      );
 
   void goBack() {
     switch (step) {
@@ -438,6 +511,21 @@ class MarketplaceController extends ChangeNotifier {
 
   Future<void> _restoreLocalData() async {
     final prefs = await SharedPreferences.getInstance();
+    final categories = prefs.getString(_moderatedCategoriesKey);
+    if (categories != null) {
+      try {
+        _moderatedCategories.addAll(
+          Map<String, String>.from(jsonDecode(categories) as Map),
+        );
+      } on FormatException {
+        await prefs.remove(_moderatedCategoriesKey);
+      } on TypeError {
+        await prefs.remove(_moderatedCategoriesKey);
+      }
+    }
+    _hiddenListingIds.addAll(
+      prefs.getStringList(_hiddenListingsKey) ?? const [],
+    );
     final listingData = prefs.getStringList(_listingsKey) ?? const [];
     for (final encoded in listingData) {
       try {
@@ -469,6 +557,23 @@ class MarketplaceController extends ChangeNotifier {
     );
   }
 
+  Future<void> _persistModerationData() async {
+    final prefs = await SharedPreferences.getInstance();
+    final categoriesSaved = await prefs.setString(
+      _moderatedCategoriesKey,
+      jsonEncode(_moderatedCategories),
+    );
+    final hiddenSaved = await prefs.setStringList(
+      _hiddenListingsKey,
+      _hiddenListingIds.toList(),
+    );
+    if (!categoriesSaved || !hiddenSaved) {
+      throw StateError(
+        'The device could not save the listing moderation change.',
+      );
+    }
+  }
+
   Map<String, dynamic> _itemToMap(MarketplaceItem item) => {
     'id': item.id,
     'title': item.title,
@@ -481,6 +586,8 @@ class MarketplaceController extends ChangeNotifier {
     'priceGhc': item.priceGhc,
     'unit': item.unit,
     'location': item.location,
+    'latitude': item.latitude,
+    'longitude': item.longitude,
     'sellerName': item.sellerName,
     'farmerPhone': item.farmerPhone,
     'distanceKm': item.distanceKm,
@@ -505,6 +612,8 @@ class MarketplaceController extends ChangeNotifier {
       priceGhc: (map['priceGhc'] as num).toDouble(),
       unit: map['unit'] as String? ?? 'unit',
       location: map['location'] as String? ?? '',
+      latitude: (map['latitude'] as num?)?.toDouble(),
+      longitude: (map['longitude'] as num?)?.toDouble(),
       sellerName: map['sellerName'] as String? ?? '',
       farmerPhone: map['farmerPhone'] as String? ?? '',
       distanceKm: (map['distanceKm'] as num?)?.toDouble() ?? 0,

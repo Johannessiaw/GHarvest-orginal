@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/models/verification_models.dart';
+import 'package:gharvest/services/staff_operations_service.dart';
 import 'package:image_picker/image_picker.dart';
 
 /// A professional, multi-step account verification flow:
@@ -101,6 +102,19 @@ class _VerificationFlowScreenState extends State<VerificationFlowScreen> {
       _toast('Please complete all the summary fields.');
       return;
     }
+    StaffOperationsService.instance.submitVerificationRequest(
+      StaffVerificationRequest(
+        fullName: _fullName.trim(),
+        idType: _selectedIdType!,
+        idNumber: _idNumber.trim(),
+        dateOfBirth: _dob.trim(),
+        address: _address.trim(),
+        selfieBytes: _selfieBytes!,
+        idFrontBytes: _idFrontBytes!,
+        idBackBytes: _idBackBytes!,
+        submittedAt: DateTime.now(),
+      ),
+    );
     setState(() => _submitted = true);
   }
 

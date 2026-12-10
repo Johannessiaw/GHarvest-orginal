@@ -1,3 +1,5 @@
+import 'package:gharvest/auth_service.dart';
+
 class NotificationService {
   NotificationService._();
 
@@ -8,6 +10,9 @@ class NotificationService {
   List<String> get messages => List.unmodifiable(_messages);
 
   void send(String message) {
+    if (!AuthService.instance.isStaff) {
+      throw StateError('Only authenticated staff can send user updates.');
+    }
     final trimmed = message.trim();
     if (trimmed.isEmpty) return;
     _messages.insert(0, trimmed);

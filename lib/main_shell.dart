@@ -20,6 +20,7 @@ import 'package:gharvest/screens/profile/verification_flow_screen.dart';
 import 'package:gharvest/models/community_models.dart';
 import 'package:gharvest/models/verification_models.dart';
 import 'package:gharvest/services/weather_service.dart';
+import 'package:gharvest/services/staff_operations_service.dart';
 import 'package:gharvest/state/marketplace_controller.dart';
 import 'package:gharvest/state/theme_controller.dart';
 import 'package:gharvest/voice_assistant_screen.dart';
@@ -287,6 +288,13 @@ class _MainShellScreenState extends State<MainShellScreen> {
       appBar: _selectedIndex == 0 || _selectedIndex == 2
           ? null // Market tab has its own appbar
           : AppBar(
+              leading: _selectedIndex == 3
+                  ? IconButton(
+                      icon: const Icon(Icons.arrow_back),
+                      tooltip: 'Back to Home',
+                      onPressed: () => _onTabSelected(0),
+                    )
+                  : null,
               title: Text(_titles[_selectedIndex]),
               backgroundColor: AppColors.primary,
               actions: [
@@ -421,6 +429,8 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
       views: 96,
     ),
   ];
+  List<StaffContentEntry> _staffTrending = const [];
+  List<StaffContentEntry> _staffOutbreaks = const [];
 
   ValueChanged<int>? get onNavigate => widget.onNavigate;
   VoidCallback? get onShowNotifications => widget.onShowNotifications;
@@ -429,6 +439,24 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
   void initState() {
     super.initState();
     _sortPosts();
+    _loadStaffContent();
+  }
+
+  Future<void> _loadStaffContent() async {
+    final service = StaffOperationsService.instance;
+    final trending = await service.loadContent(type: 'trending');
+    final outbreaks = await service.loadContent(type: 'outbreak');
+    final storedPosts = await service.loadCommunityPosts();
+    if (!mounted) return;
+    setState(() {
+      _staffTrending = trending;
+      _staffOutbreaks = outbreaks;
+      for (final post in storedPosts.reversed) {
+        _posts.removeWhere((existing) => existing.id == post.id);
+        _posts.insert(0, post);
+      }
+      _sortPosts();
+    });
   }
 
   void _sortPosts() {
@@ -726,9 +754,20 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
           height: 110,
           child: ListView(
             scrollDirection: Axis.horizontal,
-            children: crops
-                .map((crop) => _cropCard(crop.$1, crop.$2, crop.$3, crop.$4))
-                .toList(),
+            children: [
+              ...crops.map(
+                (crop) => _cropCard(crop.$1, crop.$2, crop.$3, crop.$4),
+              ),
+              ..._staffTrending.map(
+                (entry) => _cropCard(
+                  entry.title,
+                  entry.category ?? 'Trending',
+                  'update',
+                  'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=200',
+                  imageBytes: entry.imageBytes,
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -772,12 +811,24 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
           height: 156,
           child: ListView(
             scrollDirection: Axis.horizontal,
-            children: alerts
-                .map(
-                  (alert) =>
-                      _outbreakCard(alert.$1, alert.$2, alert.$3, alert.$4),
-                )
-                .toList(),
+            children:
+                alerts
+                    .map(
+                      (alert) =>
+                          _outbreakCard(alert.$1, alert.$2, alert.$3, alert.$4),
+                    )
+                    .toList()
+                  ..addAll(
+                    _staffOutbreaks.map(
+                      (entry) => _outbreakCard(
+                        entry.title,
+                        entry.description,
+                        'Staff update',
+                        'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=300',
+                        imageBytes: entry.imageBytes,
+                      ),
+                    ),
+                  ),
           ),
         ),
       ],
@@ -788,8 +839,9 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
     String title,
     String description,
     String time,
-    String imageUrl,
-  ) {
+    String imageUrl, {
+    Uint8List? imageBytes,
+  }) {
     return Container(
       width: 220,
       margin: const EdgeInsets.only(right: 10),
@@ -803,12 +855,26 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
         children: [
           ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-            child: Image.network(
-              imageUrl,
-              height: 62,
-              width: double.infinity,
-              fit: BoxFit.cover,
-            ),
+            child: imageBytes != null
+                ? Image.memory(
+                    imageBytes,
+                    height: 62,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  )
+                : imageUrl.isEmpty
+                ? Container(
+                    height: 62,
+                    width: double.infinity,
+                    color: Colors.red.withValues(alpha: .1),
+                    child: const Icon(Icons.warning_amber_rounded),
+                  )
+                : Image.network(
+                    imageUrl,
+                    height: 62,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
@@ -858,7 +924,13 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
     );
   }
 
-  Widget _cropCard(String crop, String price, String unit, String imageUrl) {
+  Widget _cropCard(
+    String crop,
+    String price,
+    String unit,
+    String imageUrl, {
+    Uint8List? imageBytes,
+  }) {
     return Container(
       width: 135,
       margin: const EdgeInsets.only(right: 10),
@@ -871,12 +943,26 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
         children: [
           ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-            child: Image.network(
-              imageUrl,
-              height: 45,
-              width: double.infinity,
-              fit: BoxFit.cover,
-            ),
+            child: imageBytes != null
+                ? Image.memory(
+                    imageBytes,
+                    height: 45,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  )
+                : imageUrl.isEmpty
+                ? Container(
+                    height: 45,
+                    width: double.infinity,
+                    color: AppColors.primary.withValues(alpha: .12),
+                    child: const Icon(Icons.agriculture_outlined),
+                  )
+                : Image.network(
+                    imageUrl,
+                    height: 45,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  ),
           ),
           Padding(
             padding: const EdgeInsets.all(8),
@@ -1313,26 +1399,39 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: () {
+                  onPressed: () async {
                     final text = textController.text.trim();
                     if (text.isEmpty && imageBytes == null) return;
+                    final post = CommunityPost(
+                      id: DateTime.now().microsecondsSinceEpoch.toString(),
+                      author:
+                          AuthService.instance.currentUser?.name ??
+                          'GHarvest Farmer',
+                      text: text.isEmpty ? 'Shared a farm photo.' : text,
+                      imageBytes: imageBytes,
+                      isVideo: isVideo,
+                      time: DateTime.now(),
+                      views: 0,
+                    );
                     setState(() {
-                      _posts.insert(
-                        0,
-                        CommunityPost(
-                          id: DateTime.now().microsecondsSinceEpoch.toString(),
-                          author:
-                              AuthService.instance.currentUser?.name ??
-                              'GHarvest Farmer',
-                          text: text.isEmpty ? 'Shared a farm photo.' : text,
-                          imageBytes: imageBytes,
-                          isVideo: isVideo,
-                          time: DateTime.now(),
-                          views: 0,
-                        ),
-                      );
+                      _posts.insert(0, post);
                     });
-                    Navigator.pop(sheetContext);
+                    try {
+                      await StaffOperationsService.instance.saveCommunityPost(
+                        post,
+                      );
+                    } catch (error) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Post is visible in this session but could not be saved for staff review: $error',
+                            ),
+                          ),
+                        );
+                      }
+                    }
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
                   },
                   icon: const Icon(Icons.send_rounded),
                   label: const Text('Post to community'),
@@ -3261,6 +3360,7 @@ class MapExplorerScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return MapLandingBackground(
       child: Padding(
         padding: const EdgeInsets.all(20.0),
@@ -3268,20 +3368,19 @@ class MapExplorerScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'Transportation mode',
               style: TextStyle(
                 fontSize: 26,
                 fontWeight: FontWeight.bold,
-                color: AppColors.secondary,
+                color: colors.onSurface,
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Choose a transport type for live routing across Ghana.',
-              style: TextStyle(color: AppColors.muted, fontSize: 16),
+              style: TextStyle(color: colors.onSurfaceVariant, fontSize: 16),
             ),
-            const SizedBox(height: 32),
             const SizedBox(height: 32),
             _OptionCard(
               title: 'Seek transportation',
@@ -3311,11 +3410,11 @@ class MapExplorerScreen extends StatelessWidget {
               },
             ),
             const Spacer(),
-            const Center(
+            Center(
               child: Text(
                 'Live location tracking · Road-based routing · Twi voice navigation',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.muted, fontSize: 12),
+                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
               ),
             ),
             const SizedBox(height: 20),

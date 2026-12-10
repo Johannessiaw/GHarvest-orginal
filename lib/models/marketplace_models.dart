@@ -16,6 +16,8 @@ class MarketplaceItem {
   final double priceGhc;
   final String unit;
   final String location;
+  final double? latitude;
+  final double? longitude;
   final String sellerName;
   final String farmerPhone;
   final double distanceKm;
@@ -36,6 +38,8 @@ class MarketplaceItem {
     required this.priceGhc,
     this.unit = 'unit',
     this.location = '',
+    this.latitude,
+    this.longitude,
     this.sellerName = '',
     this.farmerPhone = '',
     this.distanceKm = 0,

@@ -14,6 +14,22 @@ class UserProfile {
     required this.email,
     required this.role,
   });
+
+  Map<String, String> toJson() => {
+    'name': name,
+    'email': email,
+    'role': role.name,
+  };
+
+  static UserProfile? fromJson(Map<String, dynamic> json) {
+    final name = json['name'];
+    final email = json['email'];
+    final role = json['role'];
+    if (name is! String || email is! String || role != AuthRole.user.name) {
+      return null;
+    }
+    return UserProfile(name: name, email: email, role: AuthRole.user);
+  }
 }
 
 /// Local session/auth facade for the standalone GHarvest build.
@@ -29,6 +45,7 @@ class AuthService extends ChangeNotifier {
   static const _emailKey = 'gh_user_email';
   static const _roleKey = 'gh_user_role';
   static const _profileImageKey = 'gh_profile_image';
+  static const _userDirectoryKey = 'gh_user_directory_v1';
   static const _configuredStaffName = String.fromEnvironment(
     'GHARVEST_STAFF_NAME',
     defaultValue: 'GHarvest Staff',
@@ -47,6 +64,8 @@ class AuthService extends ChangeNotifier {
   );
 
   UserProfile? _currentUser;
+  final List<UserProfile> _userDirectory = [];
+  bool _directoryLoaded = false;
   Uint8List? _profileImageBytes;
   String staffDisplayName = _configuredStaffName;
   String staffEmail = _configuredStaffEmail;
@@ -60,6 +79,7 @@ class AuthService extends ChangeNotifier {
   Uint8List? get profileImageBytes => _profileImageBytes;
   bool get isSignedIn => _currentUser != null;
   bool get isStaff => _currentUser?.role == AuthRole.staff;
+  List<UserProfile> get userDirectory => List.unmodifiable(_userDirectory);
 
   Future<void>? _restoreFuture;
 
@@ -69,6 +89,7 @@ class AuthService extends ChangeNotifier {
 
   Future<void> _restoreSession() async {
     final prefs = await SharedPreferences.getInstance();
+    await _loadUserDirectory(prefs);
     final name = prefs.getString(_nameKey);
     final email = prefs.getString(_emailKey);
     final role = prefs.getString(_roleKey);
@@ -94,12 +115,41 @@ class AuthService extends ChangeNotifier {
 
   Future<UserProfile> _setSession(UserProfile profile) async {
     final prefs = await SharedPreferences.getInstance();
+    await _loadUserDirectory(prefs);
     await prefs.setString(_nameKey, profile.name);
     await prefs.setString(_emailKey, profile.email);
     await prefs.setString(_roleKey, profile.role.name);
+    if (profile.role == AuthRole.user) {
+      _userDirectory.removeWhere(
+        (user) => user.email.toLowerCase() == profile.email.toLowerCase(),
+      );
+      _userDirectory.insert(0, profile);
+      final saved = await prefs.setStringList(
+        _userDirectoryKey,
+        _userDirectory.map((user) => jsonEncode(user.toJson())).toList(),
+      );
+      if (!saved) throw StateError('Could not save this user on the device.');
+    }
     _currentUser = profile;
     notifyListeners();
     return profile;
+  }
+
+  Future<void> _loadUserDirectory(SharedPreferences prefs) async {
+    if (_directoryLoaded) return;
+    final savedUsers = prefs.getStringList(_userDirectoryKey) ?? const [];
+    for (final encoded in savedUsers) {
+      try {
+        final value = Map<String, dynamic>.from(jsonDecode(encoded) as Map);
+        final user = UserProfile.fromJson(value);
+        if (user != null) _userDirectory.add(user);
+      } on FormatException catch (error) {
+        debugPrint('Ignoring malformed local user record: $error');
+      } on TypeError catch (error) {
+        debugPrint('Ignoring invalid local user record: $error');
+      }
+    }
+    _directoryLoaded = true;
   }
 
   Future<void> setProfileImage(Uint8List bytes) async {

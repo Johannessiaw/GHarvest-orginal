@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/data_models.dart';
+import 'package:gharvest/services/staff_operations_service.dart';
 import 'package:image_picker/image_picker.dart';
 
 /// Register a new transport service with live plate + vehicle photos.
@@ -75,19 +76,41 @@ class _RegisterTransportScreenState extends State<RegisterTransportScreen> {
     }
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isSubmitting = true);
-
-    setState(() => _isSubmitting = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Transport details saved on this device. Live registration and verification require the connected GHarvest backend for $_selectedType.'),
-        backgroundColor: Colors.green,
-      ),
-    );
-    Navigator.of(context).pop();
+    try {
+      StaffOperationsService.instance.submitTransportRequest(
+        StaffTransportRequest(
+          id: 'transport-${DateTime.now().microsecondsSinceEpoch}',
+          driverName: _nameController.text.trim(),
+          phone: _phoneController.text.trim(),
+          vehicleType: _selectedType,
+          vehicleName: _vehicleNameController.text.trim(),
+          plateNumber: _plateController.text.trim().toUpperCase(),
+          plateImageBytes: _plateImageBytes,
+          vehicleImageBytes: _vehicleImageBytes,
+          submittedAt: DateTime.now(),
+        ),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Transport application saved locally for staff review. It is not yet a live listing.',
+          ),
+        ),
+      );
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not submit transport details: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   @override

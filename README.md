@@ -32,3 +32,15 @@ GPS is real when device permission/service is available. Otherwise the transport
 ## Staff access
 
 Staff credentials are no longer hard-coded into the source. Configure `GHARVEST_STAFF_ID` and `GHARVEST_STAFF_PASSWORD` with `--dart-define` for local staff testing. Production staff authentication should be supplied by the real GHarvest identity backend.
+
+The staff workspace is organized into Home, Profile, Market, Transport, and Settings. In standalone mode, staff posts and marketplace moderation changes are stored on the current device; staff-authored produce highlights, outbreak alerts, and community lessons appear in that device's user feed. Cross-user identity review, transport dispatch/live driver tracking, and user password resets require authenticated staff APIs and are not available from local storage.
+
+## Run and build
+
+- On Windows, run `scripts\start_gharvest.cmd`. It starts the Flutter web app even when the optional backend is not configured. Backend features require `backend\.env` and Python.
+- To build an installable Android package, run `flutter build apk --release`. The APK is written to `build\app\outputs\flutter-apk\app-release.apk`. APK files can be installed directly on Android.
+- For Google Play submission, run `flutter build appbundle --release`; the `.aab` output is for store distribution and is not directly installable like an APK.
+
+## Kofi speech models
+
+The app does not currently bundle trained ASR or custom TTS model weights. Voice recognition and Kofi's generated speech use the configured backend; device TTS is a fallback. The `training\` folder documents datasets and licensing, not a ready-to-load model. A small offline model needs a selected, properly licensed checkpoint, mobile-runtime conversion, and on-device testing before it can be included in an APK.
