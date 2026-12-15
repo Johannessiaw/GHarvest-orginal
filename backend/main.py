@@ -11,18 +11,19 @@ import logging
 import math
 import os
 import re
+import secrets
 import sqlite3
 import time
 import uuid
 from collections import OrderedDict
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -76,6 +77,7 @@ MARKET_DATA_TOKEN = os.getenv("MARKET_DATA_TOKEN", "").strip()
 PAYSTACK_SECRET_KEY = os.getenv("PAYSTACK_SECRET_KEY", "").strip()
 PAYSTACK_CALLBACK_URL = os.getenv("PAYSTACK_CALLBACK_URL", "").strip()
 PAYSTACK_WEBHOOK_SECRET = os.getenv("PAYSTACK_WEBHOOK_SECRET", "").strip()
+TRANSPORT_ADMIN_TOKEN = os.getenv("TRANSPORT_ADMIN_TOKEN", "").strip()
 MAX_AUDIO_BYTES = int(os.getenv("MAX_AUDIO_BYTES", str(6 * 1024 * 1024)))
 MAX_AUDIO_SECONDS = int(os.getenv("MAX_AUDIO_SECONDS", "120"))
 MAX_MESSAGES_PER_CONVERSATION = 80
@@ -250,6 +252,23 @@ class TransportBookingRequest(BaseModel):
     transporter_id: str = Field(min_length=2, max_length=80)
 
 
+class TransportDriverRegistrationRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    phone: str = Field(min_length=7, max_length=30)
+    vehicle_type: str = Field(
+        pattern=r"^(aboboya|okada|trotro|taxi|pickup|cargo|bicycle|boat|mini_van)$"
+    )
+    vehicle_name: str = Field(min_length=2, max_length=120)
+    plate_number: str = Field(min_length=2, max_length=30)
+
+
+class TransportDriverLocationRequest(BaseModel):
+    latitude: Optional[float] = Field(None, ge=-90, le=90)
+    longitude: Optional[float] = Field(None, ge=-180, le=180)
+    heading: Optional[float] = Field(None, ge=0, lt=360)
+    is_online: bool = True
+
+
 class OrderStatusRequest(BaseModel):
     status: str = Field(pattern=r"^(confirmed|in_transit|delivered|cancelled)$")
 
@@ -300,6 +319,27 @@ def dist_km(a_lat: float, a_lon: float, b_lat: float, b_lon: float) -> float:
     dp, dl = math.radians(b_lat - a_lat), math.radians(b_lon - a_lon)
     h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
     return 2 * r * math.asin(math.sqrt(h))
+
+
+def authenticate_transport_driver(
+    authorization: Optional[str], require_verified: bool = True
+) -> sqlite3.Row:
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not token or len(token) > 256:
+        raise HTTPException(status_code=401, detail="A valid driver access token is required.")
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    conn = db()
+    try:
+        driver = conn.execute(
+            "SELECT * FROM transport_drivers WHERE token_hash=?", (token_hash,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if driver is None:
+        raise HTTPException(status_code=401, detail="Driver access token was not recognized.")
+    if require_verified and not driver["verified"]:
+        raise HTTPException(status_code=403, detail="Driver registration is awaiting approval.")
+    return driver
 
 
 def normalize_language(language: str) -> str:
@@ -353,6 +393,14 @@ def init_db() -> None:
                 base_fee REAL NOT NULL, per_unit_fee REAL NOT NULL, eta_minutes INTEGER NOT NULL, latitude REAL, longitude REAL,
                 verified INTEGER NOT NULL DEFAULT 1, phone TEXT NOT NULL DEFAULT ''
             );
+            CREATE TABLE IF NOT EXISTS transport_drivers(
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, phone TEXT NOT NULL, vehicle_type TEXT NOT NULL,
+                vehicle_name TEXT NOT NULL, plate_number TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+                verified INTEGER NOT NULL DEFAULT 0, is_online INTEGER NOT NULL DEFAULT 0,
+                latitude REAL, longitude REAL, heading REAL, updated_at TEXT, created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_transport_drivers_live
+                ON transport_drivers(verified, is_online, vehicle_type, updated_at);
             CREATE TABLE IF NOT EXISTS orders(
                 id TEXT PRIMARY KEY, buyer_name TEXT NOT NULL, listing_id TEXT NOT NULL, quantity REAL NOT NULL,
                 unit_price REAL NOT NULL, total_amount REAL NOT NULL, delivery_location TEXT NOT NULL,
@@ -1764,6 +1812,216 @@ if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8000")))
+
+
+@app.post("/api/v1/transport/drivers/register")
+async def register_transport_driver(
+    request: TransportDriverRegistrationRequest,
+    http_request: Request,
+    x_client_id: Optional[str] = Header(None),
+):
+    client_id = client_from_header(x_client_id)
+    await enforce_rate_limit(client_id, "transport_driver_register", 3)
+    remote_host = http_request.client.host if http_request.client else "unknown"
+    await enforce_rate_limit(remote_host, "transport_driver_register_ip", 5)
+
+    driver_id = f"drv-{uuid.uuid4().hex}"
+    access_token = secrets.token_urlsafe(32)
+    now = utc_now()
+    conn = db()
+    try:
+        conn.execute(
+            "INSERT INTO transport_drivers(id,name,phone,vehicle_type,vehicle_name,plate_number,token_hash,created_at) "
+            "VALUES(?,?,?,?,?,?,?,?)",
+            (
+                driver_id,
+                request.name.strip(),
+                request.phone.strip(),
+                request.vehicle_type,
+                request.vehicle_name.strip(),
+                request.plate_number.strip().upper(),
+                hashlib.sha256(access_token.encode("utf-8")).hexdigest(),
+                now,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {
+        "driver_id": driver_id,
+        "access_token": access_token,
+        "status": "pending_approval",
+        "message": "Keep this device signed in. Location sharing is enabled after staff approval.",
+    }
+
+
+@app.post("/api/v1/transport/admin/drivers/{driver_id}/approve")
+async def approve_transport_driver(
+    driver_id: str,
+    x_transport_admin_token: Optional[str] = Header(None),
+):
+    if not TRANSPORT_ADMIN_TOKEN:
+        raise HTTPException(
+            status_code=503,
+            detail="Driver approval is not configured on this server.",
+        )
+    if not hmac.compare_digest(
+        (x_transport_admin_token or "").encode("utf-8"),
+        TRANSPORT_ADMIN_TOKEN.encode("utf-8"),
+    ):
+        raise HTTPException(status_code=401, detail="Invalid transport admin token.")
+
+    conn = db()
+    try:
+        cursor = conn.execute(
+            "UPDATE transport_drivers SET verified=1 WHERE id=?", (driver_id,)
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Driver registration was not found.")
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True, "driver_id": driver_id, "status": "approved"}
+
+
+@app.get("/api/v1/transport/admin/drivers")
+async def list_transport_drivers(
+    x_transport_admin_token: Optional[str] = Header(None),
+    pending_only: bool = True,
+):
+    if not TRANSPORT_ADMIN_TOKEN:
+        raise HTTPException(
+            status_code=503,
+            detail="Driver approval is not configured on this server.",
+        )
+    if not hmac.compare_digest(
+        (x_transport_admin_token or "").encode("utf-8"),
+        TRANSPORT_ADMIN_TOKEN.encode("utf-8"),
+    ):
+        raise HTTPException(status_code=401, detail="Invalid transport admin token.")
+    conn = db()
+    try:
+        rows = conn.execute(
+            "SELECT id,name,phone,vehicle_type,vehicle_name,plate_number,verified,created_at "
+            "FROM transport_drivers WHERE (?=0 OR verified=0) ORDER BY created_at ASC",
+            (int(pending_only),),
+        ).fetchall()
+        return {"drivers": [dict(row) for row in rows]}
+    finally:
+        conn.close()
+
+
+@app.get("/api/v1/transport/drivers/me")
+async def transport_driver_me(authorization: Optional[str] = Header(None)):
+    driver = authenticate_transport_driver(authorization, require_verified=False)
+    is_fresh = bool(
+        driver["updated_at"]
+        and driver["updated_at"]
+        >= (datetime.now(timezone.utc) - timedelta(seconds=90)).isoformat()
+    )
+    is_online = bool(driver["verified"] and driver["is_online"] and is_fresh)
+    return {
+        "driver_id": driver["id"],
+        "status": (
+            "online"
+            if is_online
+            else "offline"
+            if driver["verified"]
+            else "pending_approval"
+        ),
+        "verified": bool(driver["verified"]),
+        "is_online": is_online,
+    }
+
+
+@app.put("/api/v1/transport/drivers/me/location")
+async def update_transport_driver_location(
+    request: TransportDriverLocationRequest,
+    authorization: Optional[str] = Header(None),
+):
+    driver = authenticate_transport_driver(authorization)
+    await enforce_rate_limit(driver["id"], "transport_driver_location", 30)
+    if request.is_online and (
+        request.latitude is None or request.longitude is None
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Latitude and longitude are required while online.",
+        )
+    now = utc_now()
+    conn = db()
+    try:
+        if request.is_online:
+            conn.execute(
+                "UPDATE transport_drivers SET is_online=1,latitude=?,longitude=?,heading=?,updated_at=? WHERE id=?",
+                (
+                    request.latitude,
+                    request.longitude,
+                    request.heading,
+                    now,
+                    driver["id"],
+                ),
+            )
+        else:
+            conn.execute(
+                "UPDATE transport_drivers SET is_online=0,latitude=NULL,longitude=NULL,heading=NULL,updated_at=? WHERE id=?",
+                (now, driver["id"]),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ok": True, "is_online": request.is_online, "updated_at": now}
+
+
+@app.get("/api/v1/transport/drivers/nearby")
+async def nearby_transport_drivers(
+    request: Request,
+    latitude: float = Query(ge=-90, le=90),
+    longitude: float = Query(ge=-180, le=180),
+    radius_km: float = Query(default=15, gt=0, le=20),
+    vehicle_type: str = Query(min_length=2, max_length=20),
+    x_client_id: Optional[str] = Header(None),
+):
+    client_id = client_from_header(x_client_id)
+    await enforce_rate_limit(client_id, "transport_drivers_nearby", 30)
+    client_host = request.client.host if request.client else "unknown"
+    await enforce_rate_limit(client_host, "transport_drivers_nearby_ip", 60)
+    supported_types = (
+        "aboboya", "okada", "trotro", "taxi", "pickup",
+        "cargo", "bicycle", "boat", "mini_van",
+    )
+    if vehicle_type not in supported_types:
+        raise HTTPException(status_code=422, detail="Unsupported transport type.")
+
+    cutoff = (datetime.now(timezone.utc) - timedelta(seconds=90)).isoformat()
+    conn = db()
+    try:
+        rows = conn.execute(
+            "SELECT id,vehicle_type,latitude,longitude,heading,updated_at "
+            "FROM transport_drivers WHERE verified=1 AND is_online=1 "
+            "AND latitude IS NOT NULL AND longitude IS NOT NULL AND updated_at>=? "
+            "AND vehicle_type=? ORDER BY updated_at DESC LIMIT 500",
+            (cutoff, vehicle_type),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    drivers = []
+    for row in rows:
+        distance = dist_km(latitude, longitude, row["latitude"], row["longitude"])
+        if distance <= radius_km:
+            drivers.append(
+                {
+                    "driver_id": row["id"],
+                    "vehicle_type": row["vehicle_type"],
+                    "latitude": row["latitude"],
+                    "longitude": row["longitude"],
+                    "heading": row["heading"],
+                    "updated_at": row["updated_at"],
+                    "distance_km": round(distance, 1),
+                }
+            )
+    return {"drivers": drivers, "as_of": utc_now()}
 
 
 @app.get("/api/v1/buyers/search")

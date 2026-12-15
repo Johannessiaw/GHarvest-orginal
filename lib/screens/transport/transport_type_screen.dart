@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/data_models.dart';
+import 'package:gharvest/screens/transport/driver_tracking_screen.dart';
 import 'package:gharvest/screens/transport/transport_map_screen.dart';
 
 /// Screen showing all transport types available in Ghana.
@@ -14,6 +15,17 @@ class TransportTypeScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Transport in Ghana'),
         backgroundColor: AppColors.primary,
+        actions: [
+          IconButton(
+            tooltip: 'Driver location sharing',
+            icon: const Icon(Icons.my_location),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const DriverTrackingScreen()),
+              );
+            },
+          ),
+        ],
       ),
       body: ListView.separated(
         padding: const EdgeInsets.all(20),

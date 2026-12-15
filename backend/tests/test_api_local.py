@@ -36,6 +36,117 @@ def test_fresh_database_initializes_cleanly(tmp_path):
         main.DATABASE_PATH = original
 
 
+def test_driver_tracking_requires_approval_and_only_returns_fresh_nearby_locations():
+    original_admin_token = main.TRANSPORT_ADMIN_TOKEN
+    main.TRANSPORT_ADMIN_TOKEN = 'test-transport-admin-token'
+    try:
+        with TestClient(main.app) as client:
+            passenger_headers = {'X-Client-ID': 'tracking-map-client'}
+            registered = client.post(
+                '/api/v1/transport/drivers/register',
+                headers={'X-Client-ID': 'driver-registration-client'},
+                json={
+                    'name': 'Test Driver',
+                    'phone': '+233241234567',
+                    'vehicle_type': 'taxi',
+                    'vehicle_name': 'Test Sedan',
+                    'plate_number': 'GT 1234-26',
+                },
+            )
+            assert registered.status_code == 200
+            driver_id = registered.json()['driver_id']
+            driver_headers = {
+                'Authorization': f"Bearer {registered.json()['access_token']}"
+            }
+            location = {
+                'latitude': 6.6885,
+                'longitude': -1.6244,
+                'heading': 90,
+                'is_online': True,
+            }
+            pending_update = client.put(
+                '/api/v1/transport/drivers/me/location',
+                headers=driver_headers,
+                json=location,
+            )
+            assert pending_update.status_code == 403
+
+            approved = client.post(
+                f'/api/v1/transport/admin/drivers/{driver_id}/approve',
+                headers={'X-Transport-Admin-Token': main.TRANSPORT_ADMIN_TOKEN},
+            )
+            assert approved.status_code == 200
+            denied_approval = client.post(
+                f'/api/v1/transport/admin/drivers/{driver_id}/approve',
+                headers={'X-Transport-Admin-Token': 'wrong-token'},
+            )
+            assert denied_approval.status_code == 401
+            updated = client.put(
+                '/api/v1/transport/drivers/me/location',
+                headers=driver_headers,
+                json=location,
+            )
+            assert updated.status_code == 200
+
+            nearby = client.get(
+                '/api/v1/transport/drivers/nearby',
+                params={
+                    'latitude': 6.6885,
+                    'longitude': -1.6244,
+                    'radius_km': 2,
+                    'vehicle_type': 'taxi',
+                },
+                headers=passenger_headers,
+            )
+            assert [driver['driver_id'] for driver in nearby.json()['drivers']] == [
+                driver_id
+            ]
+            assert 'phone' not in nearby.json()['drivers'][0]
+            assert client.get(
+                '/api/v1/transport/drivers/nearby',
+                params={
+                    'latitude': 5.6037,
+                    'longitude': -0.1870,
+                    'radius_km': 2,
+                    'vehicle_type': 'taxi',
+                },
+                headers=passenger_headers,
+            ).json()['drivers'] == []
+
+            with main.db() as conn:
+                conn.execute(
+                    "UPDATE transport_drivers SET updated_at='2000-01-01T00:00:00+00:00' WHERE id=?",
+                    (driver_id,),
+                )
+            assert client.get(
+                '/api/v1/transport/drivers/nearby',
+                params={
+                    'latitude': 6.6885,
+                    'longitude': -1.6244,
+                    'vehicle_type': 'taxi',
+                },
+                headers=passenger_headers,
+            ).json()['drivers'] == []
+
+            offline = client.put(
+                '/api/v1/transport/drivers/me/location',
+                headers=driver_headers,
+                json={**location, 'is_online': False},
+            )
+            assert offline.status_code == 200
+            assert client.get(
+                '/api/v1/transport/drivers/nearby',
+                params={
+                    'latitude': 6.6885,
+                    'longitude': -1.6244,
+                    'vehicle_type': 'taxi',
+                },
+                headers=passenger_headers,
+            ).json()['drivers'] == []
+    finally:
+        main.TRANSPORT_ADMIN_TOKEN = original_admin_token
+
+
 def test_market_search():
     with TestClient(main.app) as client:
         r = client.get('/api/v1/market/search?crop=tomato')

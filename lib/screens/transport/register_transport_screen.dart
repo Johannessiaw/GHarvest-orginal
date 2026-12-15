@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/data_models.dart';
+import 'package:gharvest/screens/transport/driver_tracking_screen.dart';
 import 'package:gharvest/services/staff_operations_service.dart';
+import 'package:gharvest/services/transport_tracking_service.dart';
 import 'package:image_picker/image_picker.dart';
 
 /// Register a new transport service with live plate + vehicle photos.
@@ -81,6 +83,13 @@ class _RegisterTransportScreenState extends State<RegisterTransportScreen> {
 
     setState(() => _isSubmitting = true);
     try {
+      await TransportTrackingService.instance.registerDriver(
+        name: _nameController.text.trim(),
+        phone: _phoneController.text.trim(),
+        vehicleType: _selectedType,
+        vehicleName: _vehicleNameController.text.trim(),
+        plateNumber: _plateController.text.trim().toUpperCase(),
+      );
       StaffOperationsService.instance.submitTransportRequest(
         StaffTransportRequest(
           id: 'transport-${DateTime.now().microsecondsSinceEpoch}',
@@ -98,11 +107,13 @@ class _RegisterTransportScreenState extends State<RegisterTransportScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Transport application saved locally for staff review. It is not yet a live listing.',
+            'Transport application submitted to the tracking server. Location sharing starts after staff approval.',
           ),
         ),
       );
-      Navigator.of(context).pop();
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => const DriverTrackingScreen()),
+      );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -134,8 +145,17 @@ class _RegisterTransportScreenState extends State<RegisterTransportScreen> {
               ),
               const SizedBox(height: 6),
               const Text(
-                'Capture your plate and vehicle so nearby users can find you.',
+                'Register your transport service to request driver approval.',
                 style: TextStyle(color: AppColors.muted, fontSize: 15),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Driver details are sent for staff approval. Photos stay in this form and are not uploaded to the tracking server.',
+                style: TextStyle(
+                  color: AppColors.muted,
+                  fontSize: 12,
+                  height: 1.4,
+                ),
               ),
               const SizedBox(height: 24),
 
