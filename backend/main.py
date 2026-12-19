@@ -884,3 +884,227 @@ return intent, order_search(client_id)
 if intent == "farming_advice":
 return intent, farming_advice(message, crop, "")
 return intent, {}
+    pairs = await asyncio.gather(*(one(intent) for intent in intents))
+    for intent, value in pairs:
+        if value:
+            if intent == "farming_advice":
+                value["language"] = normalize_language("tw" if "twi" in message.lower() or "ɔ" in message.lower() else "en-GH")
+            output[intent] = value
+    return output
+
+
+def farming_advice(message: str, crop: Optional[str], language: str) -> dict[str, Any]:
+    text = message.lower()
+    topic = "general"
+    if any(k in text for k in ("yellow", "chlorosis")):
+        topic = "yellow_leaves"
+    elif any(k in text for k in ("aphid", "caterpillar", "worm", "insect", "pest")):
+        topic = "pests"
+    elif any(k in text for k in ("blight", "fungus", "fungal", "leaf spot", "rot", "disease", "ɔyare")):
+        topic = "disease"
+    elif any(k in text for k in ("fertiliz", "fertiliser", "fertilizer", "manure")):
+        topic = "nutrition"
+    elif any(k in text for k in ("water", "irrigat", "nsuo")):
+        topic = "water"
+    elif any(k in text for k in ("planting", "plant", "harvest", "prune", "grow")):
+        topic = "production"
+    crop_text = crop or "your crop"
+    guidance = {
+        "yellow_leaves": [
+            "Check soil moisture first; both drought and waterlogging can yellow leaves.",
+            "Look under the leaves for aphids, mites or other pests.",
+            "Check newer versus older leaves before adding fertiliser; yellowing has several causes.",
+            "Do not apply pesticide or fertiliser blindly. A photo or field diagnosis gives a safer answer.",
+        ],
+        "pests": [
+            "Inspect the underside of leaves and young shoots and identify the pest before spraying.",
+            "Remove badly infested plant parts where practical and keep the field weed-free.",
+            "Use the least harmful effective control first and follow the product label exactly.",
+            "A clear leaf-and-stem photo can help Kofi narrow down the likely pest.",
+        ],
+        "disease": [
+            "Separate affected plants or fruit where practical to reduce spread.",
+            "Avoid working wet foliage and improve airflow around the crop.",
+            "Do not mix pesticides or fungicides unless the label specifically permits it.",
+            "A clear photo of the whole plant and the affected leaf or fruit is recommended for identification.",
+        ],
+        "nutrition": [
+            "Test or observe the soil before choosing a fertiliser rate.",
+            "Apply fertiliser to the root zone, not directly against the stem.",
+            "Use the crop and growth stage to choose the nutrient source and rate.",
+        ],
+        "water": [
+            "Water consistently rather than flooding the root zone.",
+            "Check the soil moisture a few centimetres below the surface before watering again.",
+            "Water early in the day where practical and improve drainage if the field stays saturated.",
+        ],
+        "production": [
+            f"For {crop_text}, use the crop's recommended planting window, spacing and local variety guidance.",
+            "Keep records of planting date, inputs, rainfall and harvest quantity so Kofi can give better advice over time.",
+            "Check market demand before expanding the area so production matches a likely buyer.",
+        ],
+        "general": [
+            "Tell me the crop, where the farm is, what you see, and how long the problem has been happening.",
+            "A clear photo of the plant can make the diagnosis more useful.",
+            "For pesticide, veterinary or serious crop-loss decisions, verify the recommendation with a qualified local adviser.",
+        ],
+    }[topic]
+    return {"tool": "farming_advice", "is_live": False, "topic": topic, "crop": crop, "guidance": guidance, "safety": "General guidance only; verify field-specific treatment locally."}
+
+
+def format_tool_context(tool_results: dict[str, dict[str, Any]]) -> str:
+    if not tool_results:
+        return ""
+    return "\n\nGHarvest TOOL DATA (authoritative; never invent missing fields):\n" + json.dumps(tool_results, ensure_ascii=False)[:18000]
+
+
+# ----------------------------- Model adapters ----------------------------
+async def local_post(url: str, *, json_body: Optional[dict[str, Any]] = None, files: Any = None, data: Any = None, headers: Optional[dict[str, str]] = None, timeout: float = 18) -> Optional[httpx.Response]:
+    if not url or not http_client:
+        return None
+    try:
+        final_headers = dict(headers or {})
+        if LOCAL_LLM_TOKEN:
+            final_headers.setdefault("Authorization", f"Bearer {LOCAL_LLM_TOKEN}")
+        return await http_client.post(url, json=json_body, files=files, data=data, headers=final_headers, timeout=timeout)
+    except Exception as exc:
+        logger.warning("Local model call failed: %s", exc)
+        return None
+
+
+async def local_asr(audio: bytes, language: str, filename: str) -> Optional[dict[str, str]]:
+    if HAS_KASA_SPEECH:
+        try:
+            text = await asyncio.to_thread(transcribe_audio_bytes, audio, filename)
+            if text:
+                return {"text": text, "language": guess_language_from_transcript(text, language)}
+        except Exception as exc:
+            logger.warning("Kasa local ASR failed, falling back: %s", exc)
+
+    mime_types = {
+        "wav": "audio/wav", "mp3": "audio/mpeg", "m4a": "audio/mp4",
+        "aac": "audio/aac", "webm": "audio/webm", "ogg": "audio/ogg",
+    }
+    suffix = Path(filename).suffix.lower().lstrip(".")
+    response = await local_post(
+        LOCAL_ASR_URL,
+        files={"audio": (filename, audio, mime_types.get(suffix, "application/octet-stream"))},
+        data={"language": "auto" if AUTO_DETECT_LANGUAGE and language == "en-GH" else language, **({"model": LOCAL_ASR_MODEL} if LOCAL_ASR_MODEL else {})},
+        headers={"X-GHarvest-Language": language}, timeout=18,
+    )
+    if not response or response.status_code >= 300:
+        return None
+    try:
+        data = response.json()
+        text = str(data.get("text") or data.get("transcript") or "").strip()
+        if not text:
+            return None
+        detected = str(data.get("language") or data.get("detected_language") or language)
+        return {"text": text, "language": normalize_language(detected)}
+    except Exception:
+        return None
+
+
+async def detect_language_with_local_model(audio: bytes, filename: str, hint: str) -> Optional[str]:
+    if not LANGUAGE_ID_URL:
+        return None
+    mime_types = {
+        "wav": "audio/wav", "mp3": "audio/mpeg", "m4a": "audio/mp4",
+        "aac": "audio/aac", "webm": "audio/webm", "ogg": "audio/ogg",
+    }
+    suffix = Path(filename).suffix.lower().lstrip(".")
+    response = await local_post(
+        LANGUAGE_ID_URL,
+        files={"audio": (filename, audio, mime_types.get(suffix, "application/octet-stream"))},
+        data={"language": hint, "model": LANGUAGE_ID_MODEL},
+        headers={"X-GHarvest-Language-Hint": hint}, timeout=8,
+    )
+    if not response or response.status_code >= 300:
+        return None
+    try:
+        data = response.json()
+        value = data.get("language") or data.get("detected_language") or data.get("label")
+        return normalize_language(str(value)) if value else None
+    except Exception:
+        return None
+
+
+def guess_language_from_transcript(text: str, hint: str) -> str:
+    value = (text or "").lower()
+    twi_markers = ("ɛ", "ɔ", "wo ho te", "me pɛ", "sɛ", "anaa", "nnɔbae", "akwaaba", "mepa", "meda wo ase")
+    ewe_markers = ("nye", "ŋu", "ɖe", "ƒe", "wò")
+    ga_markers = ("nyɛ", "mi", "niŋ", "shikpon")
+    dag_markers = ("niŋ", "diŋ", "nyɛla", "laɣim")
+    if any(marker in value for marker in twi_markers):
+        return "tw"
+    if any(marker in value for marker in ewe_markers):
+        return "ee"
+    if any(marker in value for marker in ga_markers):
+        return "gaa"
+    if any(marker in value for marker in dag_markers):
+        return "dag"
+    return normalize_language(hint)
+
+
+async def local_llm(message: str, language: str, history: list[dict[str, str]], tool_results: dict[str, dict[str, Any]]) -> Optional[str]:
+    response = await local_post(
+        LOCAL_LLM_URL,
+        json_body={"message": message, "language": language, "history": history, "tool_results": tool_results, "system_prompt": SYSTEM_PROMPT, **({"model": LOCAL_LLM_MODEL} if LOCAL_LLM_MODEL else {})},
+        timeout=18,
+    )
+    if not response or response.status_code >= 300:
+        return None
+    try:
+        data = response.json()
+        return str(data.get("message") or data.get("text") or data.get("response") or "").strip() or None
+    except Exception:
+        return None
+
+
+async def local_vision(image_bytes: bytes, mime_type: str, crop: str, language: str, question: str) -> Optional[str]:
+    if not LOCAL_VISION_URL or not http_client:
+        return None
+    response = await local_post(
+        LOCAL_VISION_URL,
+        json_body={
+            "image_base64": base64.b64encode(image_bytes).decode("ascii"),
+            "mime_type": mime_type,
+            "crop": crop,
+            "language": language,
+            "question": question,
+            "system_prompt": "Identify visible crop problems conservatively. Never claim certainty from a photo alone. Give simple next steps and flag when a field expert is needed.",
+        },
+        timeout=20,
+    )
+    if not response or response.status_code >= 300:
+        return None
+    try:
+        data = response.json()
+        return str(data.get("message") or data.get("analysis") or data.get("response") or "").strip() or None
+    except Exception:
+        return None
+
+
+async def local_tts(text: str, language: str, mixed: bool, voice: Optional[str] = None, speed: float = 1.10) -> Optional[bytes]:
+    if HAS_KASA_SPEECH:
+        try:
+            wav = await asyncio.to_thread(synthesize_twi_wav, text)
+            if wav:
+                return wav
+except Exception as exc:
+logger.warning("Kasa local TTS failed, falling back: %s", exc)
+final_voice = voice or (LOCAL_TTS_VOICE_MIXED if mixed else LOCAL_TTS_VOICE_TWI if language == "tw" else LOCAL_TTS_VOICE)
+response = await local_post(
+LOCAL_TTS_URL,
+json_body={"text": text, "language": language, "voice": final_voice, "speed": speed},
+headers={"X-GHarvest-Language": language, "X-GHarvest-Voice": final_voice}, timeout=20,
+)
+if not response or response.status_code >= 300 or not response.content:
+return None
+try:
+if response.headers.get("content-type", "").startswith("application/json"):
+encoded = response.json().get("audio_base64")
+return base64.b64decode(encoded) if encoded else None
+return response.content
+except Exception:
+return None
