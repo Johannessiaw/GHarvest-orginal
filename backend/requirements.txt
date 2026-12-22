@@ -5,3 +5,10 @@ python-multipart==0.0.20
 httpx==0.28.1
 python-dotenv==1.1.1
 openai==1.107.3
+onnxruntime==1.32.0
+transformers==4.57.6
+huggingface_hub==0.36.2
+soundfile==0.14.0
+librosa==1.1.0
+numpy==2.3.5
+cryptography==46.0.3

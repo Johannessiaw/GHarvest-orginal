@@ -2,7 +2,7 @@
 ///
 /// PURPOSE
 /// -------
-/// Raw AI-generated text contains patterns that generic TTS engines mispronounce
+/// Raw AI-generated text contains patterns that Kasa TTS may mispronounce
 /// for Ghanaian contexts:
 ///   - "GHS 120" → should be spoken as "one hundred and twenty Ghana cedis"
 ///   - "50 kg" → "fifty kilograms"
@@ -12,7 +12,7 @@
 ///
 /// DESIGN DECISIONS (based on research)
 /// -------------------------------------
-/// 1. stable-twi-tts uses square-bracket notation to signal English words inside
+/// 1. Kasa TTS uses square-bracket notation to signal English words inside
 ///    Twi: "Mepe sɛ [tomato price] no yɛ dɛn?" — the brackets tell the G2P
 ///    layer to run English phonemization on the bracketed span instead of Twi.
 ///    This is the correct approach and we adopt it.
@@ -20,10 +20,8 @@
 /// 2. Asante Twi orthography is near-phonemic (42 rules cover the whole system).
 ///    Akuapem has different spellings for the same words — do not silently merge.
 ///
-/// 3. Ghanaian English has distinct vowel quality and prosody. The 104k-word
-///    Ghanaian lexicon in poto-tts/ghana-english-g2p covers Ghanaian proper nouns.
-///    Our job here is to pre-process the text so the backend TTS receives clean
-///    input, not to duplicate the lexicon.
+/// 3. Ghanaian English has distinct vowel quality and prosody. Our job is to
+///    pre-process text so the backend TTS receives clean input.
 ///
 /// 4. This normalizer runs on the FLUTTER CLIENT before sending text to the
 ///    backend TTS endpoint. It is fast, purely string-based, has no model
@@ -36,8 +34,7 @@
 /// - Dialect translation
 /// - AI-quality text generation
 ///
-/// See the backend's /api/v1/ai/tts endpoint which invokes the actual
-/// stable-twi-tts or poto-tts pipeline.
+/// See the backend's /api/v1/ai/tts endpoint which invokes the Kasa pipeline.
 library;
 
 class GhanaianTextNormalizer {
@@ -93,7 +90,9 @@ class GhanaianTextNormalizer {
     return text.replaceAllMapped(cedisRe, (m) {
       final whole = int.tryParse(m.group(1)!.replaceAll(',', '')) ?? -1;
       final fracStr = m.group(2);
-      final frac = fracStr != null ? int.tryParse(fracStr.padRight(2, '0')) : null;
+      final frac = fracStr != null
+          ? int.tryParse(fracStr.padRight(2, '0'))
+          : null;
 
       if (whole < 0 || whole > 9999) return m.group(0)!;
 
@@ -141,8 +140,10 @@ class GhanaianTextNormalizer {
       (m) => '${m.group(1)} ${twi ? "gram" : "grams"}',
     );
     text = text.replaceAllMapped(
-      RegExp(r'\b([0-9]+(?:\.[0-9]+)?)\s*t(?:on|onne)?s?\b',
-          caseSensitive: false),
+      RegExp(
+        r'\b([0-9]+(?:\.[0-9]+)?)\s*t(?:on|onne)?s?\b',
+        caseSensitive: false,
+      ),
       (m) => '${m.group(1)} ${twi ? "ton" : "tonnes"}',
     );
 
@@ -168,7 +169,7 @@ class GhanaianTextNormalizer {
   // ── Code-switch bracket insertion ────────────────────────────────────────
   //
   // When text is in Twi but contains English words/phrases, wrap them in [...]
-  // so the stable-twi-tts G2P router uses espeak-ng for the English spans
+  // so the Kasa G2P router uses English pronunciation for the English spans
   // rather than Twi rules.
   //
   // DETECTION STRATEGY
@@ -218,7 +219,10 @@ class GhanaianTextNormalizer {
     // Split by word boundaries while preserving whitespace and punctuation.
     // Use a simple word + non-word alternation so we can reassemble correctly.
     final wordBoundary = RegExp(r'(\s+|[,.!?;:]+|[^\s,.!?;:]+)');
-    final tokens = wordBoundary.allMatches(text).map((m) => m.group(0)!).toList();
+    final tokens = wordBoundary
+        .allMatches(text)
+        .map((m) => m.group(0)!)
+        .toList();
 
     final result = StringBuffer();
     for (final token in tokens) {
@@ -248,13 +252,38 @@ class GhanaianTextNormalizer {
   // — this implementation uses Asante forms as the wider-coverage default.
 
   static const _enOnes = [
-    'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight',
-    'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen',
-    'sixteen', 'seventeen', 'eighteen', 'nineteen',
+    'zero',
+    'one',
+    'two',
+    'three',
+    'four',
+    'five',
+    'six',
+    'seven',
+    'eight',
+    'nine',
+    'ten',
+    'eleven',
+    'twelve',
+    'thirteen',
+    'fourteen',
+    'fifteen',
+    'sixteen',
+    'seventeen',
+    'eighteen',
+    'nineteen',
   ];
   static const _enTens = [
-    '', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy',
-    'eighty', 'ninety',
+    '',
+    '',
+    'twenty',
+    'thirty',
+    'forty',
+    'fifty',
+    'sixty',
+    'seventy',
+    'eighty',
+    'ninety',
   ];
 
   // Asante Twi number words (0–19, tens up to 90).
@@ -283,8 +312,16 @@ class GhanaianTextNormalizer {
     'edunkron', // 19
   ];
   static const _twiTens = [
-    '', '', 'aduonu', 'aduasa', 'aduanan', 'aduonum',
-    'aduosia', 'aduoson', 'aduowɔtwe', 'adwɔtwe',
+    '',
+    '',
+    'aduonu',
+    'aduasa',
+    'aduanan',
+    'aduonum',
+    'aduosia',
+    'aduoson',
+    'aduowɔtwe',
+    'adwɔtwe',
   ];
 
   static String _numberToWords(int n, String lang) {
@@ -311,12 +348,16 @@ class GhanaianTextNormalizer {
     final thousands = _enOnes[n ~/ 1000];
     final remainder = n % 1000;
     if (remainder == 0) return '$thousands thousand';
-    if (remainder < 100) return '$thousands thousand and ${_toWordsEn(remainder)}';
+    if (remainder < 100) {
+      return '$thousands thousand and ${_toWordsEn(remainder)}';
+    }
     return '$thousands thousand ${_toWordsEn(remainder)}';
   }
 
   static String _toWordsTwi(int n) {
-    if (n < 20) return _twiOnes[n];
+    if (n < 20) {
+      return _twiOnes[n];
+    }
     if (n < 100) {
       final tens = _twiTens[n ~/ 10];
       final ones = n % 10;
@@ -345,7 +386,7 @@ class GhanaianTextNormalizer {
 //
 // USAGE: This map is sent as metadata to the backend /api/v1/ai/tts endpoint
 // (as part of a future `pronunciation_hints` JSON field) so the backend can
-// apply them before invoking stable-twi-tts or poto-tts.
+// apply them before invoking the Kasa TTS backend.
 // For now, it documents the correct pronunciations as a reference for
 // backend developers.
 
@@ -357,49 +398,48 @@ class GhanaianTextNormalizer {
 const Map<String, String> kGHarvestPronunciationHints = {
   // ── Ghanaian place names ──────────────────────────────────────────────
   // These are the most important for GHarvest — market locations matter.
-  'Accra': 'AHK-ra',           // NOT "AK-ra" (American)
-  'Kumasi': 'koo-MAH-si',      // NOT "kyoo-MAH-see"
-  'Tamale': 'tah-MAH-lay',     // NOT "TOM-ah-lee"
+  'Accra': 'AHK-ra', // NOT "AK-ra" (American)
+  'Kumasi': 'koo-MAH-si', // NOT "kyoo-MAH-see"
+  'Tamale': 'tah-MAH-lay', // NOT "TOM-ah-lee"
   'Takoradi': 'tah-koh-RAH-di',
-  'Cape Coast': 'cape coast',  // stress on "coast" not "cape"
+  'Cape Coast': 'cape coast', // stress on "coast" not "cape"
   'Tema': 'TEH-mah',
   'Sunyani': 'soon-YAH-ni',
   'Koforidua': 'koh-foh-ree-JOO-ah',
   'Bolgatanga': 'bohl-gah-TAHN-gah',
-  'Wa': 'wah',                 // capital of Upper West — one syllable
+  'Wa': 'wah', // capital of Upper West — one syllable
   'Techiman': 'teh-CHEE-man',
   'Obuasi': 'oh-boo-AH-si',
   'Nkawkaw': 'nn-KAW-kaw',
   'Assin Fosu': 'ah-SIN foh-SOO',
-  'Makola': 'mah-KOH-lah',    // Accra's main market
-  'Kejetia': 'keh-jeh-CHAH',  // Kumasi central market
+  'Makola': 'mah-KOH-lah', // Accra's main market
+  'Kejetia': 'keh-jeh-CHAH', // Kumasi central market
   'Agbogbloshie': 'ah-gbo-GBLO-shee', // Accra market
   'Ejisu': 'eh-JEE-soo',
-  'Ho': 'hoh',                 // Volta Region capital
+  'Ho': 'hoh', // Volta Region capital
   'Cape Three Points': 'cape three points',
 
   // ── Crop names ────────────────────────────────────────────────────────
   'cocoyam': 'COH-coh-yam',
-  'plantain': 'PLAN-tin',    // Ghanaian: stress on first syllable, "tin" not "tayn"
+  'plantain':
+      'PLAN-tin', // Ghanaian: stress on first syllable, "tin" not "tayn"
   'cassava': 'kah-SAH-vah',
-  'pawpaw': 'PAW-paw',       // papaya in Ghana
+  'pawpaw': 'PAW-paw', // papaya in Ghana
   'kontomire': 'kohn-toh-mee-reh', // cocoyam leaves
-  'aboboi': 'ah-BOH-boi',    // bambara bean
-  'agushie': 'ah-GOO-shee',  // egusi / melon seeds
+  'aboboi': 'ah-BOH-boi', // bambara bean
+  'agushie': 'ah-GOO-shee', // egusi / melon seeds
   'nkontomire': 'nn-kohn-toh-mee-reh',
 
   // ── Agricultural terms ────────────────────────────────────────────────
-  'Aboboya': 'ah-BOH-boh-yah',   // cargo tricycle
-  'trotro': 'TROH-troh',         // shared minibus
-  'okada': 'oh-KAH-dah',         // motorcycle taxi
-
+  'Aboboya': 'ah-BOH-boh-yah', // cargo tricycle
+  'trotro': 'TROH-troh', // shared minibus
+  'okada': 'oh-KAH-dah', // motorcycle taxi
   // ── Financial ─────────────────────────────────────────────────────────
-  'cedi': 'SEH-di',              // NOT "SEE-dee"
+  'cedi': 'SEH-di', // NOT "SEE-dee"
   'pesewa': 'peh-SEH-wah',
-  'MoMo': 'MOH-moh',            // Mobile Money abbreviation
-
+  'MoMo': 'MOH-moh', // Mobile Money abbreviation
   // ── Transport / logistics ─────────────────────────────────────────────
-  'lorry': 'LOR-ree',            // Ghanaian truck
+  'lorry': 'LOR-ree', // Ghanaian truck
   'aboboya': 'ah-BOH-boh-yah',
 
   // ── Units ─────────────────────────────────────────────────────────────
@@ -420,7 +460,8 @@ const List<GhanaEvalPhrase> kGHarvestEvalPhrases = [
   // ── Ghanaian English ──────────────────────────────────────────────────
   GhanaEvalPhrase(
     language: 'en-GH',
-    text: 'Good morning. The current price of tomatoes in Kumasi market is '
+    text:
+        'Good morning. The current price of tomatoes in Kumasi market is '
         'thirty cedis per crate.',
     notes: 'Tests: place name "Kumasi", crop name "tomatoes", currency "cedis"',
   ),
@@ -431,18 +472,21 @@ const List<GhanaEvalPhrase> kGHarvestEvalPhrases = [
   ),
   GhanaEvalPhrase(
     language: 'en-GH',
-    text: 'Your delivery to Makola market will cost fifty cedis for a five-tonne truck.',
+    text:
+        'Your delivery to Makola market will cost fifty cedis for a five-tonne truck.',
     notes: 'Tests: "Makola", currency, weight unit',
   ),
   GhanaEvalPhrase(
     language: 'en-GH',
-    text: 'I can help with farming, market prices, buyers, transport, '
+    text:
+        'I can help with farming, market prices, buyers, transport, '
         'weather, orders and plant problems.',
     notes: 'Core Kofi intro sentence — benchmark for naturalness',
   ),
   GhanaEvalPhrase(
     language: 'en-GH',
-    text: 'Rain is expected in Accra tomorrow with temperatures around '
+    text:
+        'Rain is expected in Accra tomorrow with temperatures around '
         'twenty-eight degrees Celsius.',
     notes: 'Tests: "Accra", temperature, weather vocabulary',
   ),
@@ -490,7 +534,7 @@ const List<GhanaEvalPhrase> kGHarvestEvalPhrases = [
     language: 'tw',
     dialect: 'asante',
     text: '[Bank of Ghana] abɔ [interest rate] no so bio.',
-    notes: 'Financial news code-switch. Exactly as documented in stable-twi-tts.',
+    notes: 'Financial news code-switch for Kasa TTS.',
   ),
 
   // ── Numbers and currency ──────────────────────────────────────────────
@@ -519,12 +563,14 @@ const List<GhanaEvalPhrase> kGHarvestEvalPhrases = [
   ),
   GhanaEvalPhrase(
     language: 'en-GH',
-    text: 'Your delivery to Makola market will cost fifty cedis for a five-tonne truck.',
+    text:
+        'Your delivery to Makola market will cost fifty cedis for a five-tonne truck.',
     notes: 'Tests: "Makola", currency, weight unit, transport',
   ),
   GhanaEvalPhrase(
     language: 'en-GH',
-    text: 'Rain is expected in Accra tomorrow with temperatures around twenty-eight degrees Celsius.',
+    text:
+        'Rain is expected in Accra tomorrow with temperatures around twenty-eight degrees Celsius.',
     notes: 'Tests: "Accra", temperature, weather vocabulary',
   ),
 ];

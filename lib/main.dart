@@ -72,13 +72,18 @@ class MyApp extends StatelessWidget {
       colorScheme: ColorScheme(
         brightness: brightness,
         primary: primary,
-        onPrimary: Colors.white,
+        onPrimary: isDark ? AppColors.darkSecondary : Colors.white,
         secondary: accent,
         onSecondary: isDark ? AppColors.darkSecondary : AppColors.secondary,
-        error: const Color(0xFFD64545),
+        error: isDark ? const Color(0xFFFF8A80) : const Color(0xFFD64545),
         onError: Colors.white,
         surface: surface,
         onSurface: text,
+        onSurfaceVariant: isDark ? AppColors.darkMuted : AppColors.muted,
+        outline: isDark ? AppColors.darkBorder : AppColors.border,
+        outlineVariant: isDark
+            ? const Color(0xFF414945)
+            : const Color(0xFFCFD8D1),
       ),
       scaffoldBackgroundColor: background,
       cardColor: surface,
@@ -89,16 +94,79 @@ class MyApp extends StatelessWidget {
         titleTextStyle: TextStyle(
           fontSize: 20,
           fontWeight: FontWeight.w700,
-          color: Colors.white,
+          color: isDark ? AppColors.darkSecondary : Colors.white,
           fontFamily: GoogleFonts.notoSans().fontFamily,
         ),
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(
+          color: isDark ? AppColors.darkSecondary : Colors.white,
+        ),
       ),
       textTheme: baseTextTheme.apply(bodyColor: text, displayColor: text),
       dividerColor: border,
+      iconTheme: IconThemeData(
+        color: isDark ? AppColors.darkMuted : AppColors.muted,
+      ),
+      cardTheme: CardThemeData(
+        color: surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 1,
+        margin: EdgeInsets.zero,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+          color: text,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+        ),
+        contentTextStyle: TextStyle(color: text, height: 1.45),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        modalBackgroundColor: surface,
+        showDragHandle: true,
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: isDark ? const Color(0xFF2D3531) : AppColors.text,
+        contentTextStyle: TextStyle(color: Colors.white),
+        behavior: SnackBarBehavior.floating,
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(foregroundColor: primary),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: primary,
+          side: BorderSide(color: primary),
+        ),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: surface,
+        labelStyle: TextStyle(
+          color: isDark ? AppColors.darkMuted : AppColors.muted,
+        ),
+        hintStyle: TextStyle(
+          color: isDark
+              ? AppColors.darkMuted.withValues(alpha: .8)
+              : AppColors.muted.withValues(alpha: .8),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: primary, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(
+            color: isDark ? const Color(0xFFFF8A80) : const Color(0xFFD64545),
+          ),
+        ),
       ),
     );
   }

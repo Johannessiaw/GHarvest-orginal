@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/models/marketplace_models.dart';
+import 'package:gharvest/screens/marketplace/produce_location_picker_screen.dart';
 import 'package:gharvest/services/ai_bridge_service.dart';
 import 'package:gharvest/state/marketplace_controller.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:latlong2/latlong.dart';
 
 /// Sell produce screen — upload produce details with photo capture.
 class MarketplaceSellScreen extends StatefulWidget {
@@ -28,6 +30,7 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
   String _selectedCategory = 'tubers';
   String _selectedUnit = 'bag';
   Uint8List? _imageBytes;
+  LatLng? _produceLocation;
   bool _isSubmitting = false;
   bool _isSuggesting = false;
   final _aiBridge = GHarvestAiBridge();
@@ -130,6 +133,16 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
 
   Future<void> _submitListing() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_produceLocation == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Pin the exact produce collection point before publishing.',
+          ),
+        ),
+      );
+      return;
+    }
 
     setState(() => _isSubmitting = true);
 
@@ -137,9 +150,7 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
     final title = _titleController.text.trim();
     final price = double.tryParse(_priceController.text.trim()) ?? 0;
     final quantity = int.tryParse(_quantityController.text.trim()) ?? 0;
-    final location = _locationController.text.trim().isEmpty
-        ? 'Accra, Ghana'
-        : _locationController.text.trim();
+    final location = _locationController.text.trim();
     final description = _descriptionController.text.trim().isEmpty
         ? 'Fresh produce from the farm.'
         : _descriptionController.text.trim();
@@ -153,6 +164,8 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
       priceGhc: price,
       unit: _selectedUnit,
       location: location,
+      latitude: _produceLocation!.latitude,
+      longitude: _produceLocation!.longitude,
       sellerName: 'You (your listing)',
       farmerPhone: '',
       distanceKm: 0,
@@ -188,6 +201,7 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Form(
@@ -196,13 +210,16 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'Sell Your Produce',
+              'List produce for sale',
               style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 6),
-            const Text(
-              'Upload your harvest details and connect with buyers instantly.',
-              style: TextStyle(color: AppColors.muted, fontSize: 15),
+            Text(
+              'Share clear details and the exact collection point so buyers and transport providers can find your produce.',
+              style: TextStyle(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontSize: 15,
+              ),
             ),
             const SizedBox(height: 24),
 
@@ -217,12 +234,12 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
               child: Container(
                 height: 180,
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: theme.colorScheme.surface,
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
                     color: _imageBytes != null
                         ? AppColors.primary
-                        : AppColors.border,
+                        : theme.colorScheme.outline,
                     width: 2,
                   ),
                 ),
@@ -241,18 +258,20 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
                           Icon(
                             Icons.camera_alt_outlined,
                             size: 48,
-                            color: AppColors.muted,
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
                           const SizedBox(height: 10),
-                          const Text(
+                          Text(
                             'Tap to take or upload a photo',
-                            style: TextStyle(color: AppColors.muted),
+                            style: TextStyle(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
                           const SizedBox(height: 4),
-                          const Text(
+                          Text(
                             'Showcase your produce quality',
                             style: TextStyle(
-                              color: AppColors.muted,
+                              color: theme.colorScheme.onSurfaceVariant,
                               fontSize: 12,
                             ),
                           ),
@@ -299,10 +318,10 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
               validator: (v) =>
                   (v == null || v.trim().isEmpty) ? 'Enter produce name' : null,
               decoration: InputDecoration(
-                labelText: 'Produce Name *',
-                hintText: 'e.g. Fresh Organic Tomatoes',
+                labelText: 'Produce name *',
+                hintText: 'e.g. Fresh tomatoes',
                 filled: true,
-                fillColor: AppColors.surface,
+                fillColor: theme.colorScheme.surface,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none,
@@ -318,7 +337,7 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
               decoration: InputDecoration(
                 labelText: 'Category *',
                 filled: true,
-                fillColor: AppColors.surface,
+                fillColor: theme.colorScheme.surface,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none,
@@ -354,7 +373,7 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
                       labelText: 'Price (GH₵) *',
                       prefixText: 'GH₵ ',
                       filled: true,
-                      fillColor: AppColors.surface,
+                      fillColor: theme.colorScheme.surface,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide.none,
@@ -370,7 +389,7 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
                     decoration: InputDecoration(
                       labelText: 'Unit',
                       filled: true,
-                      fillColor: AppColors.surface,
+                      fillColor: theme.colorScheme.surface,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide.none,
@@ -399,10 +418,10 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
                 return null;
               },
               decoration: InputDecoration(
-                labelText: 'Quantity Available *',
+                labelText: 'Quantity available *',
                 hintText: 'e.g. 50',
                 filled: true,
-                fillColor: AppColors.surface,
+                fillColor: theme.colorScheme.surface,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none,
@@ -415,11 +434,14 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
             // ── Location ──
             TextFormField(
               controller: _locationController,
+              validator: (value) => value == null || value.trim().isEmpty
+                  ? 'Enter a town, district, or region'
+                  : null,
               decoration: InputDecoration(
-                labelText: 'Location',
+                labelText: 'Town, district, or region *',
                 hintText: 'e.g. Kumasi, Ashanti Region',
                 filled: true,
-                fillColor: AppColors.surface,
+                fillColor: theme.colorScheme.surface,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none,
@@ -429,15 +451,67 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
 
             const SizedBox(height: 16),
 
+            // ── Exact collection point ──
+            Text(
+              'Exact collection point *',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Pin where buyers or drivers should collect this produce. '
+              'Your map pin is shared with the listing.',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _chooseProduceLocation,
+              icon: Icon(
+                _produceLocation == null
+                    ? Icons.add_location_alt_outlined
+                    : Icons.location_on,
+              ),
+              label: Text(
+                _produceLocation == null
+                    ? 'Pin produce on map'
+                    : 'Update collection point',
+              ),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                side: BorderSide(
+                  color: _produceLocation == null
+                      ? Theme.of(context).colorScheme.outline
+                      : Theme.of(context).colorScheme.primary,
+                ),
+              ),
+            ),
+            if (_produceLocation case final location?) ...[
+              const SizedBox(height: 7),
+              Text(
+                'Pinned: ${location.latitude.toStringAsFixed(5)}, '
+                '${location.longitude.toStringAsFixed(5)}',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+
+            const SizedBox(height: 16),
+
             // ── Description ──
             TextFormField(
               controller: _descriptionController,
               maxLines: 3,
               decoration: InputDecoration(
                 labelText: 'Description',
-                hintText: 'Describe your produce quality, harvest date, etc.',
+                hintText:
+                    'Describe the quality, harvest date, and how it is packed.',
                 filled: true,
-                fillColor: AppColors.surface,
+                fillColor: theme.colorScheme.surface,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none,
@@ -467,7 +541,7 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
                       ),
                     )
                   : const Text(
-                      'List for Sale',
+                      'Publish produce listing',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -480,6 +554,18 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _chooseProduceLocation() async {
+    final location = await Navigator.of(context).push<LatLng>(
+      MaterialPageRoute(
+        builder: (_) =>
+            ProduceLocationPickerScreen(initialLocation: _produceLocation),
+      ),
+    );
+    if (location != null && mounted) {
+      setState(() => _produceLocation = location);
+    }
   }
 
   void _showImageSourcePicker() {

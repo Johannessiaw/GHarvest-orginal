@@ -23,10 +23,14 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
   String? _driverId;
   String? _errorMessage;
   String? _status;
+  List<TransportJob> _jobs = const [];
   bool _verified = false;
   bool _isOnline = false;
   bool _isLoading = true;
   bool _isBusy = false;
+  bool _isLoadingJobs = false;
+  bool _isJobBusy = false;
+  String? _jobError;
 
   @override
   void initState() {
@@ -58,6 +62,7 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
         _isLoading = false;
       });
       if (status.isOnline) await _startSharing();
+      if (status.verified) await _loadJobs();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -74,6 +79,89 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
       await _startSharing();
     }
   }
+
+  Future<void> _loadJobs() async {
+    if (!mounted) return;
+    setState(() {
+      _isLoadingJobs = true;
+      _jobError = null;
+    });
+    try {
+      final jobs = await _trackingService.getMyJobs();
+      if (!mounted) return;
+      setState(() => _jobs = jobs);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _jobError = 'Could not load transportation jobs: $error');
+    } finally {
+      if (mounted) setState(() => _isLoadingJobs = false);
+    }
+  }
+
+  Future<void> _acceptJob(TransportJob job) async {
+    setState(() {
+      _isJobBusy = true;
+      _jobError = null;
+    });
+    try {
+      await _trackingService.acceptJob(job.id);
+      await _loadJobs();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _jobError = 'Could not accept the job: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _isJobBusy = false);
+    }
+  }
+
+  Future<void> _declineJob(TransportJob job) async {
+    setState(() {
+      _isJobBusy = true;
+      _jobError = null;
+    });
+    try {
+      await _trackingService.declineJob(job.id);
+      await _loadJobs();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _jobError = 'Could not decline the job: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _isJobBusy = false);
+    }
+  }
+
+  Future<void> _advanceJob(TransportJob job) async {
+    final nextStatus = _nextStatus(job.status);
+    if (nextStatus == null) return;
+    setState(() {
+      _isJobBusy = true;
+      _jobError = null;
+    });
+    try {
+      await _trackingService.updateJobStatus(job.id, nextStatus);
+      await _loadJobs();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _jobError = 'Could not update the job: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _isJobBusy = false);
+    }
+  }
+
+  String? _nextStatus(String status) => switch (status) {
+    'accepted' => 'heading_to_pickup',
+    'heading_to_pickup' => 'arrived_at_pickup',
+    'arrived_at_pickup' => 'loading',
+    'loading' => 'loading_completed',
+    'loading_completed' => 'in_transit',
+    'in_transit' => 'arrived_at_destination',
+    'arrived_at_destination' => 'delivery_confirmed',
+    'delivery_confirmed' => 'completed',
+    _ => null,
+  };
 
   Future<void> _startSharing() async {
     setState(() {
@@ -206,12 +294,14 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final isPending = _status == 'pending_approval' || !_verified;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('Driver location sharing'),
-        backgroundColor: AppColors.primary,
+        title: const Text('Let’s Drive'),
+        backgroundColor: theme.colorScheme.primary,
+        foregroundColor: theme.colorScheme.onPrimary,
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -223,7 +313,7 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: theme.colorScheme.surface,
                       borderRadius: BorderRadius.circular(22),
                       boxShadow: const [
                         BoxShadow(color: Colors.black12, blurRadius: 16),
@@ -239,7 +329,7 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
                               backgroundColor:
                                   (_isOnline
                                           ? const Color(0xFF2E9D68)
-                                          : AppColors.muted)
+                                          : theme.colorScheme.onSurfaceVariant)
                                       .withValues(alpha: .12),
                               child: Icon(
                                 _isOnline
@@ -247,7 +337,7 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
                                     : Icons.location_off,
                                 color: _isOnline
                                     ? const Color(0xFF2E9D68)
-                                    : AppColors.muted,
+                                    : theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
                             const SizedBox(width: 14),
@@ -261,8 +351,8 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
                                         : isPending
                                         ? 'Approval required'
                                         : 'You are offline',
-                                    style: const TextStyle(
-                                      color: AppColors.text,
+                                    style: TextStyle(
+                                      color: theme.colorScheme.onSurface,
                                       fontSize: 18,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -272,8 +362,8 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
                                     _driverId == null
                                         ? 'Register your transport to begin'
                                         : 'Driver ID: $_driverId',
-                                    style: const TextStyle(
-                                      color: AppColors.muted,
+                                    style: TextStyle(
+                                      color: theme.colorScheme.onSurfaceVariant,
                                       fontSize: 12,
                                     ),
                                   ),
@@ -285,12 +375,12 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
                         const SizedBox(height: 20),
                         Text(
                           _isOnline
-                              ? 'Your current GPS position is being shared with nearby passengers.'
+                              ? 'You are available for suitable transportation jobs.'
                               : isPending
-                              ? 'Your transport profile must be reviewed before you can share a live location.'
-                              : 'Go online when you are ready to share your live GPS position.',
-                          style: const TextStyle(
-                            color: AppColors.muted,
+                              ? 'Your transport profile must be reviewed before you can accept jobs.'
+                              : 'Go online when you are ready to receive transportation jobs.',
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurfaceVariant,
                             height: 1.45,
                           ),
                         ),
@@ -320,7 +410,7 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
                             style: _buttonStyle(
                               color: _isOnline
                                   ? const Color(0xFF9D3B34)
-                                  : AppColors.primary,
+                                  : theme.colorScheme.primary,
                             ),
                           )
                         else
@@ -328,6 +418,8 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 16),
+                  if (_verified) _buildJobsSection(theme),
                   const SizedBox(height: 16),
                   const _PrivacyNotice(),
                   if (_errorMessage != null) ...[
@@ -353,6 +445,119 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
     );
   }
 
+  Widget _buildJobsSection(ThemeData theme) {
+    final incoming = _jobs
+        .where((job) => job.status == 'request_received')
+        .toList();
+    final activeJobs = _jobs
+        .where((job) => job.status != 'request_received')
+        .toList();
+    final active = activeJobs.isEmpty ? null : activeJobs.first;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Transportation jobs',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Refresh jobs',
+              onPressed: _isLoadingJobs ? null : _loadJobs,
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        if (_isLoadingJobs)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 20),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else ...[
+          if (active != null) ...[
+            Text(
+              'Active job',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _ActiveJobCard(
+              job: active,
+              isBusy: _isJobBusy,
+              nextAction: _jobActionLabel(active.status),
+              onAdvance: () => _advanceJob(active),
+            ),
+            const SizedBox(height: 16),
+          ],
+          Text(
+            'Incoming requests',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (incoming.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                'No incoming transportation requests.',
+                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            )
+          else
+            ...incoming.map(
+              (job) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _IncomingJobCard(
+                  job: job,
+                  isBusy: _isJobBusy,
+                  onAccept: () => _acceptJob(job),
+                  onDecline: () => _declineJob(job),
+                ),
+              ),
+            ),
+        ],
+        if (_jobError != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF0EE),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Text(
+              _jobError!,
+              style: const TextStyle(color: Color(0xFF9D3B34), fontSize: 13),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  String _jobActionLabel(String status) => switch (status) {
+    'accepted' => 'Start heading to pickup',
+    'heading_to_pickup' => 'Mark arrived at pickup',
+    'arrived_at_pickup' => 'Start loading',
+    'loading' => 'Complete loading',
+    'loading_completed' => 'Start journey',
+    'in_transit' => 'Mark arrived at destination',
+    'arrived_at_destination' => 'Confirm delivery',
+    'delivery_confirmed' => 'Complete job',
+    _ => '',
+  };
+
   ButtonStyle _buttonStyle({Color color = AppColors.primary}) =>
       FilledButton.styleFrom(
         backgroundColor: color,
@@ -360,6 +565,247 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       );
 }
+
+class _IncomingJobCard extends StatelessWidget {
+  const _IncomingJobCard({
+    required this.job,
+    required this.isBusy,
+    required this.onAccept,
+    required this.onDecline,
+  });
+
+  final TransportJob job;
+  final bool isBusy;
+  final VoidCallback onAccept;
+  final VoidCallback onDecline;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 12)],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'New transportation request',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _JobDetails(job: job),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: isBusy ? null : onDecline,
+                  child: const Text('Decline'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  onPressed: isBusy ? null : onAccept,
+                  child: const Text('Accept'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActiveJobCard extends StatelessWidget {
+  const _ActiveJobCard({
+    required this.job,
+    required this.isBusy,
+    required this.nextAction,
+    required this.onAdvance,
+  });
+
+  final TransportJob job;
+  final bool isBusy;
+  final String nextAction;
+  final VoidCallback onAdvance;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 12)],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _jobStatusLabel(job.status),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  job.status.replaceAll('_', ' ').toUpperCase(),
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _JobDetails(job: job),
+          if (nextAction.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: isBusy ? null : onAdvance,
+              icon: const Icon(Icons.arrow_forward),
+              label: Text(nextAction),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _JobDetails extends StatelessWidget {
+  const _JobDetails({required this.job});
+
+  final TransportJob job;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final quantity = job.quantity == null
+        ? job.cargo
+        : '${job.quantity!.toStringAsFixed(job.quantity! % 1 == 0 ? 0 : 1)} '
+                  '${job.unit ?? ''} ${job.cargo}'
+              .trim();
+    final deadline = job.pickupDeadline?.toLocal().toString().split('.').first;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _JobDetailRow(
+          icon: Icons.trip_origin,
+          label: 'Pickup',
+          value: job.pickupLocation,
+        ),
+        const SizedBox(height: 8),
+        _JobDetailRow(
+          icon: Icons.location_on_outlined,
+          label: 'Destination',
+          value: job.destination,
+        ),
+        const SizedBox(height: 8),
+        _JobDetailRow(
+          icon: Icons.inventory_2_outlined,
+          label: 'Cargo',
+          value: quantity,
+        ),
+        if (deadline != null) ...[
+          const SizedBox(height: 8),
+          _JobDetailRow(
+            icon: Icons.schedule,
+            label: 'Pickup deadline',
+            value: deadline,
+          ),
+        ],
+        if (job.bookingId != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Booking: ${job.bookingId}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _JobDetailRow extends StatelessWidget {
+  const _JobDetailRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: theme.colorScheme.primary),
+        const SizedBox(width: 8),
+        Expanded(
+          child: RichText(
+            text: TextSpan(
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
+              children: [
+                TextSpan(
+                  text: '$label: ',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                TextSpan(text: value),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+String _jobStatusLabel(String status) => switch (status) {
+  'accepted' => 'Job accepted',
+  'heading_to_pickup' => 'Heading to pickup',
+  'arrived_at_pickup' => 'Arrived at pickup',
+  'loading' => 'Loading cargo',
+  'loading_completed' => 'Loading completed',
+  'in_transit' => 'In transit',
+  'arrived_at_destination' => 'Arrived at destination',
+  'delivery_confirmed' => 'Delivery confirmed',
+  _ => 'Transportation job',
+};
 
 class _PendingApprovalNotice extends StatelessWidget {
   const _PendingApprovalNotice();
@@ -371,7 +817,7 @@ class _PendingApprovalNotice extends StatelessWidget {
       color: const Color(0xFFF9F5E9),
       borderRadius: BorderRadius.circular(14),
     ),
-    child: const Row(
+    child: Row(
       children: [
         Icon(Icons.hourglass_top, color: AppColors.secondary, size: 20),
         SizedBox(width: 10),
@@ -394,29 +840,36 @@ class _PrivacyNotice extends StatelessWidget {
   const _PrivacyNotice();
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: AppColors.primary.withValues(alpha: .07),
-      borderRadius: BorderRadius.circular(16),
-    ),
-    child: const Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(Icons.shield_outlined, color: AppColors.primary, size: 20),
-        SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            'Location is shared only while you are online and this screen is open. '
-            'You can stop sharing at any time. Stale locations expire automatically.',
-            style: TextStyle(
-              color: AppColors.muted,
-              fontSize: 12,
-              height: 1.45,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.shield_outlined,
+            color: theme.colorScheme.primary,
+            size: 20,
+          ),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Location is shared only while you are online and this screen is open. '
+              'You can stop sharing at any time. Stale locations expire automatically.',
+              style: TextStyle(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontSize: 12,
+                height: 1.45,
+              ),
             ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

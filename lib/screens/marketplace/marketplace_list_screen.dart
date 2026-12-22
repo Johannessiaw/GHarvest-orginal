@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/models/marketplace_models.dart';
 import 'package:gharvest/state/marketplace_controller.dart';
 import 'package:gharvest/widgets/marketplace_product_card.dart';
@@ -14,6 +13,7 @@ class MarketplaceListScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<MarketplaceController>();
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final items = _allFilteredItems(controller);
     final category = marketCategories.firstWhere(
       (c) => c.id == controller.selectedCategory,
@@ -107,15 +107,11 @@ class MarketplaceListScreen extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
-                        Icons.search_off,
-                        size: 48,
-                        color: AppColors.muted,
-                      ),
+                      Icon(Icons.search_off, size: 48, color: muted),
                       const SizedBox(height: 12),
-                      const Text(
+                      Text(
                         'No items found.',
-                        style: TextStyle(color: AppColors.muted, fontSize: 16),
+                        style: TextStyle(color: muted, fontSize: 16),
                       ),
                     ],
                   ),

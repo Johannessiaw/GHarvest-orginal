@@ -6,6 +6,8 @@ import 'package:gharvest/widgets/marketplace_quantity_stepper.dart';
 import 'package:gharvest/widgets/marketplace_farmer_tile.dart';
 import 'package:gharvest/widgets/marketplace_image.dart';
 import 'package:gharvest/screens/marketplace/farm_trace_map_screen.dart';
+import 'package:gharvest/screens/transport/transport_type_screen.dart';
+import 'package:latlong2/latlong.dart';
 
 /// Product detail screen with image, description, quantity selector and buy actions.
 class MarketplaceDetailScreen extends StatefulWidget {
@@ -23,12 +25,13 @@ class _MarketplaceDetailScreenState extends State<MarketplaceDetailScreen> {
   Widget build(BuildContext context) {
     final controller = context.watch<MarketplaceController>();
     final item = controller.selectedItem;
+    final theme = Theme.of(context);
 
     if (item == null) {
-      return const Center(
+      return Center(
         child: Text(
           'Product not found.',
-          style: TextStyle(color: AppColors.muted),
+          style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
         ),
       );
     }
@@ -89,7 +92,10 @@ class _MarketplaceDetailScreenState extends State<MarketplaceDetailScreen> {
           // ── Description ──
           Text(
             item.description,
-            style: const TextStyle(color: AppColors.muted, height: 1.5),
+            style: TextStyle(
+              color: theme.colorScheme.onSurfaceVariant,
+              height: 1.5,
+            ),
           ),
           const SizedBox(height: 18),
 
@@ -97,7 +103,10 @@ class _MarketplaceDetailScreenState extends State<MarketplaceDetailScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Price', style: TextStyle(color: AppColors.muted)),
+              Text(
+                'Unit price',
+                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+              ),
               Text(
                 'GH₵${item.priceGhc.toStringAsFixed(2)} / ${item.unit}',
                 style: const TextStyle(fontWeight: FontWeight.bold),
@@ -114,7 +123,10 @@ class _MarketplaceDetailScreenState extends State<MarketplaceDetailScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Quantity', style: TextStyle(color: AppColors.muted)),
+              Text(
+                'Quantity',
+                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+              ),
               MarketplaceQuantityStepper(
                 quantity: quantity,
                 onChanged: (v) => setState(() => quantity = v),
@@ -164,7 +176,7 @@ class _MarketplaceDetailScreenState extends State<MarketplaceDetailScreen> {
           ),
           const SizedBox(height: 12),
 
-          // ── Trace this farm on map ──
+          // ── Locate produce ──
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
@@ -174,15 +186,54 @@ class _MarketplaceDetailScreenState extends State<MarketplaceDetailScreen> {
                 borderRadius: BorderRadius.circular(16),
               ),
             ),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => FarmTraceMapScreen(item: item),
-                ),
-              );
-            },
+            onPressed: item.latitude == null || item.longitude == null
+                ? null
+                : () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => FarmTraceMapScreen(item: item),
+                      ),
+                    );
+                  },
             icon: const Icon(Icons.map_outlined),
-            label: const Text('Trace this farm on map'),
+            label: Text(
+              item.latitude == null || item.longitude == null
+                  ? 'Seller has not pinned the exact location'
+                  : 'View produce location on map',
+            ),
+          ),
+          const SizedBox(height: 10),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
+              backgroundColor: AppColors.primary,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            onPressed: item.latitude == null || item.longitude == null
+                ? null
+                : () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => TransportTypeScreen(
+                          initialDestination: LatLng(
+                            item.latitude!,
+                            item.longitude!,
+                          ),
+                          destinationLabel: item.location.isEmpty
+                              ? item.title
+                              : '${item.title} · ${item.location}',
+                        ),
+                      ),
+                    );
+                  },
+            icon: const Icon(Icons.local_shipping_outlined),
+            label: Text(
+              item.latitude == null || item.longitude == null
+                  ? 'Transport unavailable · location not pinned'
+                  : 'Find transport to this produce',
+            ),
           ),
 
           // ── Stock info ──
@@ -192,7 +243,10 @@ class _MarketplaceDetailScreenState extends State<MarketplaceDetailScreen> {
               child: Text(
                 '${item.stockAvailable} ${item.unit}(s) available — ${item.deliveryEta} delivery',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                style: TextStyle(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontSize: 13,
+                ),
               ),
             ),
         ],
@@ -276,7 +330,9 @@ class _PaymentSheet extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               'Total: GH₵${totalGhc.toStringAsFixed(2)}',
-              style: const TextStyle(color: AppColors.muted),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 20),
             for (final method in _methods)

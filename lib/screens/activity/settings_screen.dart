@@ -53,7 +53,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
               longitude != null
           ? 'Location granted (${latitude.toStringAsFixed(3)}, '
                 '${longitude.toStringAsFixed(3)})'
-          : 'Location unavailable — using Accra (5.604, -0.187)';
+          : 'Location unavailable. Enable GPS or check app permissions.';
     });
     ScaffoldMessenger.of(
       context,
@@ -88,7 +88,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
                   height: 5,
                   margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
-                    color: AppColors.muted.withValues(alpha: 0.4),
+                    color: Theme.of(context).colorScheme.outlineVariant,
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),

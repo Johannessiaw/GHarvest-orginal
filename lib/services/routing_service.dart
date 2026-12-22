@@ -10,13 +10,35 @@ class RoadRoute {
   final double distanceKm;
   final double durationMinutes;
   final bool isEstimated;
+  final List<RoadRouteStep> steps;
 
   const RoadRoute({
     required this.points,
     required this.distanceKm,
     required this.durationMinutes,
     this.isEstimated = false,
+    this.steps = const [],
   });
+}
+
+class RoadRouteStep {
+  const RoadRouteStep({
+    required this.instruction,
+    required this.distanceMeters,
+    required this.durationSeconds,
+    required this.location,
+    required this.type,
+    required this.modifier,
+    required this.name,
+  });
+
+  final String instruction;
+  final double distanceMeters;
+  final double durationSeconds;
+  final LatLng location;
+  final String type;
+  final String modifier;
+  final String name;
 }
 
 /// Fetches road-following routes (OSRM public API) so the map shows real
@@ -33,7 +55,7 @@ class RoutingService {
     final url =
         '$_osrmBase/${origin.longitude},${origin.latitude};'
         '${destination.longitude},${destination.latitude}'
-        '?overview=full&geometries=geojson&steps=false';
+        '?overview=full&geometries=geojson&steps=true';
 
     try {
       final res = await http
@@ -63,10 +85,39 @@ class RoutingService {
         );
       }).toList();
 
+      final steps = <RoadRouteStep>[];
+      final legs = route['legs'] as List<dynamic>? ?? const [];
+      for (final leg in legs.whereType<Map<String, dynamic>>()) {
+        final legSteps = leg['steps'] as List<dynamic>? ?? const [];
+        for (final step in legSteps.whereType<Map<String, dynamic>>()) {
+          final maneuver =
+              step['maneuver'] as Map<String, dynamic>? ?? const {};
+          final maneuverLocation =
+              maneuver['location'] as List<dynamic>? ?? const [];
+          if (maneuverLocation.length < 2) continue;
+          steps.add(
+            RoadRouteStep(
+              instruction: (maneuver['instruction'] ?? step['name'] ?? '')
+                  .toString(),
+              distanceMeters: (step['distance'] as num?)?.toDouble() ?? 0,
+              durationSeconds: (step['duration'] as num?)?.toDouble() ?? 0,
+              location: LatLng(
+                (maneuverLocation[1] as num).toDouble(),
+                (maneuverLocation[0] as num).toDouble(),
+              ),
+              type: (maneuver['type'] ?? '').toString(),
+              modifier: (maneuver['modifier'] ?? '').toString(),
+              name: (step['name'] ?? '').toString(),
+            ),
+          );
+        }
+      }
+
       return RoadRoute(
         points: points,
         distanceKm: distanceMeters / 1000.0,
         durationMinutes: durationSeconds / 60.0,
+        steps: steps,
       );
     } catch (_) {
       return null;

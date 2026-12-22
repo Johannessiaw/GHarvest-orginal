@@ -3,21 +3,17 @@ import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
 import 'services/ai_bridge_service.dart';
+import 'services/browser_speech.dart';
 import 'services/ghanaian_text_normalizer.dart';
 import 'voice_loop_config.dart';
 import 'voice_preferences.dart';
 
 /// VoiceAssistantBase — abstract interface consumed by [VoiceLoopController].
-///
-/// Separating the interface from the concrete [VoiceAssistant] implementation
-/// allows [VoiceLoopController] to be fully unit-tested with a fake that does
-/// not touch any platform channels (FlutterTts, AudioPlayer, AudioRecorder).
 abstract class VoiceAssistantBase {
   Stream<double> get amplitudeStream;
   bool get isRecording;
@@ -41,20 +37,19 @@ abstract class VoiceAssistantBase {
 
 class VoiceAssistant implements VoiceAssistantBase {
   VoiceAssistant._() {
-    _tts.setLanguage('en-US');
-    _tts.setSpeechRate(0.68);
-    _tts.setVolume(1.0);
-    _initLanguages();
     _initAudioPlayerListeners();
   }
 
   static final VoiceAssistant instance = VoiceAssistant._();
 
-  final FlutterTts _tts = FlutterTts();
   final AudioPlayer _audioPlayer = AudioPlayer();
   final AudioRecorder _recorder = AudioRecorder();
   final GHarvestAiBridge _ai = GHarvestAiBridge();
-  List<String> _availableLanguages = [];
+
+  // In-memory LRU cache for instant playback of repeated phrases
+  final Map<String, Uint8List> _ttsCache = <String, Uint8List>{};
+  static const int _maxCacheEntries = 40;
+
   String _selectedLanguage = 'en-GH';
   String? _conversationId;
   String? _recordingPath;
@@ -65,44 +60,28 @@ class VoiceAssistant implements VoiceAssistantBase {
   String? _bargeInPath;
   VoicePreferences _voicePrefs = const VoicePreferences();
 
-  // ── Callbacks for VoiceLoopController ────────────────────────────────────
+  // Incremented whenever playback is stopped/interrupted to abort queued chunks
+  int _speakGeneration = 0;
 
-  /// Called when TTS playback finishes naturally (not when interrupted).
-  /// The [VoiceLoopController] sets this to drive automatic loop restart.
   @override
   void Function()? onTtsComplete;
 
-  // ── Public getters ────────────────────────────────────────────────────────
-
   bool get muted => _muted;
+
   @override
   bool get isRecording => _recording;
 
-  /// True while backend audio (AudioPlayer) or device TTS is playing.
   @override
   bool get isPlaying => _ttsPlaying;
 
   @override
   String get selectedLanguage => _selectedLanguage;
+
   @override
   VoicePreferences get voicePrefs => _voicePrefs;
-  bool get supportsTwi => _availableLanguages.any((lang) {
-    final value = lang.toLowerCase();
-    return value.contains('tw') ||
-        value.contains('ak') ||
-        value.contains('twi');
-  });
 
-  // ── Amplitude stream ──────────────────────────────────────────────────────
+  bool get supportsTwi => true;
 
-  /// Continuous stream of microphone amplitude in dB (negative values).
-  ///
-  /// Backed by [AudioRecorder.onAmplitudeChanged] from the `record` package.
-  /// Consumers should treat this as a best-effort stream — on some platforms
-  /// amplitude may not be available while [AudioPlayer] is active.
-  ///
-  /// The [VoiceLoopController] subscribes to this stream for silence
-  /// detection and barge-in monitoring.
   @override
   Stream<double> get amplitudeStream => _recorder
       .onAmplitudeChanged(
@@ -111,71 +90,18 @@ class VoiceAssistant implements VoiceAssistantBase {
         ),
       )
       .map((amp) => amp.current)
-      .handleError((_) {}); // amplitude errors are non-fatal
-
-  Future<void> _initLanguages() async {
-    try {
-      final languages = await _tts.getLanguages;
-      if (languages != null) _availableLanguages = languages.cast<String>();
-    } catch (_) {}
-  }
-
-  // ── AudioPlayer + FlutterTts completion wiring ────────────────────────────
+      .handleError((_) {});
 
   void _initAudioPlayerListeners() {
-    // Backend TTS (AudioPlayer) completion.
-    _audioPlayer.onPlayerComplete.listen((_) {
-      _ttsPlaying = false;
-      onTtsComplete?.call();
-    });
-
-    // Device TTS (FlutterTts) completion.
-    _tts.setCompletionHandler(() {
-      _ttsPlaying = false;
-      onTtsComplete?.call();
-    });
-
-    // Device TTS error handler — mark as not playing so the loop isn't stuck.
-    _tts.setErrorHandler((_) {
-      _ttsPlaying = false;
-      final callback = onTtsComplete;
-      onTtsComplete = null;
-      callback?.call();
-    });
-
-    // AudioPlayer state changes — track playing state reliably.
     _audioPlayer.onPlayerStateChanged.listen((playerState) {
-      final wasPlaying = _ttsPlaying;
-      _ttsPlaying = playerState == PlayerState.playing;
-      // If playback stopped and we were previously playing, fire completion
-      // only if it wasn't already fired by onPlayerComplete (avoid double-fire).
-      if (wasPlaying && !_ttsPlaying && playerState == PlayerState.stopped) {
-        // onPlayerComplete already handles this; no-op here.
+      if (playerState == PlayerState.playing) {
+        _ttsPlaying = true;
       }
     });
   }
 
-  String _preferredLanguageLocale(String language) {
-    switch (language) {
-      case 'tw':
-        return 'tw';
-      case 'en-GH':
-        return 'en-GH';
-      default:
-        return 'en-US';
-    }
-  }
-
   Future<void> setLanguage(String language) async {
     _selectedLanguage = language;
-    final locale = _preferredLanguageLocale(language);
-    try {
-      await _tts.setLanguage(locale);
-    } catch (_) {
-      try {
-        await _tts.setLanguage('en-US');
-      } catch (_) {}
-    }
   }
 
   Future<String> askText(String prompt, {bool shouldSpeak = false}) async {
@@ -220,7 +146,7 @@ class VoiceAssistant implements VoiceAssistantBase {
         encoder: kIsWeb ? AudioEncoder.wav : AudioEncoder.aacLc,
         sampleRate: 16000,
         numChannels: 1,
-        bitRate: 64000,
+        bitRate: 48000,
       ),
       path: _recordingPath!,
     );
@@ -245,7 +171,7 @@ class VoiceAssistant implements VoiceAssistantBase {
           encoder: kIsWeb ? AudioEncoder.wav : AudioEncoder.aacLc,
           sampleRate: 16000,
           numChannels: 1,
-          bitRate: 64000,
+          bitRate: 48000,
         ),
         path: _bargeInPath!,
       );
@@ -274,14 +200,14 @@ class VoiceAssistant implements VoiceAssistantBase {
   @override
   Future<void> promoteBargeInToRecording() async {
     if (!_bargeInMonitoring || _bargeInPath == null) {
-      throw const AiBridgeException('No active voice interruption is available.');
+      throw const AiBridgeException(
+        'No active voice interruption is available.',
+      );
     }
     _bargeInMonitoring = false;
     _recording = true;
     _recordingPath = _bargeInPath;
     _bargeInPath = null;
-    // Keep the same recorder running. This preserves the first words spoken
-    // during the interruption instead of discarding them and opening a fresh mic.
   }
 
   @override
@@ -290,6 +216,7 @@ class VoiceAssistant implements VoiceAssistantBase {
     final recorded = await _recorder.stop();
     _recording = false;
     if (recorded == null || recorded.isEmpty) return null;
+
     if (kIsWeb) {
       final reply = await _ai.voiceFromRecordingUrl(
         recordingUrl: recorded,
@@ -297,12 +224,14 @@ class VoiceAssistant implements VoiceAssistantBase {
         conversationId: _conversationId,
       );
       _conversationId = reply.conversationId ?? _conversationId;
-      if (reply.detectedLanguage != null && reply.detectedLanguage!.isNotEmpty) {
+      if (reply.detectedLanguage != null &&
+          reply.detectedLanguage!.isNotEmpty) {
         _selectedLanguage = reply.detectedLanguage!;
       }
       if (shouldSpeak) await speak(reply.reply.message);
       return reply;
     }
+
     final file = File(recorded);
     try {
       if (!await file.exists() || await file.length() == 0) {
@@ -314,7 +243,8 @@ class VoiceAssistant implements VoiceAssistantBase {
         conversationId: _conversationId,
       );
       _conversationId = reply.conversationId ?? _conversationId;
-      if (reply.detectedLanguage != null && reply.detectedLanguage!.isNotEmpty) {
+      if (reply.detectedLanguage != null &&
+          reply.detectedLanguage!.isNotEmpty) {
         _selectedLanguage = reply.detectedLanguage!;
       }
       if (shouldSpeak) await speak(reply.reply.message);
@@ -349,11 +279,10 @@ class VoiceAssistant implements VoiceAssistantBase {
   Future<void> setMuted(bool value) async {
     _muted = value;
     if (value) {
+      _speakGeneration++;
       _ttsPlaying = false;
-      await _tts.stop();
+      if (kIsWeb) cancelBrowserSpeech();
       await _audioPlayer.stop();
-    } else {
-      await _tts.setVolume(1.0);
     }
   }
 
@@ -375,114 +304,190 @@ class VoiceAssistant implements VoiceAssistantBase {
 
   Future<void> toggleMute() => setMuted(!_muted);
 
+  /// Splits text into short natural chunks so chunk 1 plays immediately
+  /// while chunk 2+ synthesize in parallel in the background.
+  List<String> _splitIntoChunks(String text) {
+    final sentences = text
+        .split(RegExp(r'(?<=[.!?])\s+'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (sentences.length <= 1) return sentences;
+
+    // Merge tiny fragments (< 25 chars) with the next sentence to reduce HTTP calls
+    final merged = <String>[];
+    var buffer = '';
+    for (final sentence in sentences) {
+      if (buffer.isEmpty) {
+        buffer = sentence;
+      } else if (buffer.length < 25) {
+        buffer = '$buffer $sentence';
+      } else {
+        merged.add(buffer);
+        buffer = sentence;
+      }
+    }
+    if (buffer.isNotEmpty) merged.add(buffer);
+    return merged;
+  }
+
+  Future<Uint8List> _fetchOrCacheChunk({
+    required String chunk,
+    required String language,
+    required bool isCodeSwitch,
+  }) async {
+    final dialect = language == 'tw' ? 'asante' : null;
+    final cacheKey = '$language|${dialect ?? ''}|$isCodeSwitch|$chunk';
+    final cached = _ttsCache[cacheKey];
+    if (cached != null) return cached;
+
+    final audio = await _ai.tts(
+      text: chunk,
+      language: language,
+      mixed: isCodeSwitch,
+      dialect: dialect,
+      speed: 1.15,
+    );
+
+    if (_ttsCache.length >= _maxCacheEntries) {
+      _ttsCache.remove(_ttsCache.keys.first);
+    }
+    _ttsCache[cacheKey] = audio.bytes;
+    return audio.bytes;
+  }
+
+  Future<void> _playBytesAndWait(Uint8List bytes, int generation) async {
+    if (_muted || generation != _speakGeneration) return;
+    await _audioPlayer.stop();
+    if (_muted || generation != _speakGeneration) return;
+
+    final completer = Completer<void>();
+    late StreamSubscription<void> completeSub;
+    late StreamSubscription<PlayerState> stateSub;
+
+    void finish() {
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+    }
+
+    completeSub = _audioPlayer.onPlayerComplete.listen((_) => finish());
+    stateSub = _audioPlayer.onPlayerStateChanged.listen((state) {
+      if (state == PlayerState.stopped || state == PlayerState.completed) {
+        finish();
+      }
+    });
+
+    try {
+      await _audioPlayer.play(BytesSource(bytes, mimeType: 'audio/wav'));
+      await completer.future.timeout(
+        const Duration(seconds: 60),
+        onTimeout: () =>
+            throw TimeoutException('Audio playback did not complete.'),
+      );
+    } finally {
+      await completeSub.cancel();
+      await stateSub.cancel();
+    }
+  }
+
   @override
   Future<void> speak(String text) async {
     final rawText = text.trim();
     if (rawText.isEmpty || _muted) return;
 
-    // Normalize text for Ghanaian TTS before sending to the backend.
-    // This handles: currency (GHS → words), numbers, units, code-switch brackets.
+    final generation = ++_speakGeneration;
+    final language = _selectedLanguage;
+
     final normalizedText = GhanaianTextNormalizer.normalize(
       rawText,
-      languageCode: _selectedLanguage,
+      languageCode: language,
     );
 
-    // Mark as playing before the async call so isPlaying is immediately true.
     _ttsPlaying = true;
 
-    // Determine if we're in code-switch mode (mixed Twi-English).
-    final isCodeSwitch = _voicePrefs.mode == VoiceInteractionMode.mixed ||
-        (normalizedText.contains('[') && _selectedLanguage == 'tw');
+    final isCodeSwitch =
+        _voicePrefs.mode == VoiceInteractionMode.mixed ||
+        (normalizedText.contains('[') && language == 'tw');
 
-    // Provider + voice routing: select the best available Ghanaian voice.
-    // stable-twi-tts: local/developer provider hint. Verify its license before commercial use.
-    // Ghanaian English uses the backend voice configured for the deployment.
-    String? providerHint;
-    String? voiceHint;
-    String? dialectHint;
-    switch (_selectedLanguage) {
-      case 'tw':
-        providerHint = 'stable-twi-tts';
-        voiceHint = isCodeSwitch ? 'twi-1' : 'twi-6';
-        dialectHint = 'asante';
-      case 'ak':
-        providerHint = 'stable-twi-tts';
-        voiceHint = isCodeSwitch ? 'twi-1' : 'twi-6';
-        dialectHint = 'akuapem';
-      case 'en-GH':
-        providerHint = 'poto-tts';
-        voiceHint = null;
-        dialectHint = null;
-      default:
-        providerHint = null;
-        voiceHint = null;
-        dialectHint = null;
-    }
-
-    try {
-      final audio = await _ai.tts(
-        text: normalizedText,
-        language: _selectedLanguage,
-        mixed: isCodeSwitch,
-        dialect: dialectHint,
-        provider: providerHint,
-        voice: voiceHint,
-        speed: 1.10,
-      );
-      await _audioPlayer.stop();
-      await _audioPlayer.play(BytesSource(audio.bytes));
-      // Completion handled by _audioPlayer.onPlayerComplete listener.
-      return;
-    } catch (_) {
-      // Device TTS fallback — reset playing flag and let FlutterTts handle it.
-    }
-
-    try {
-      final language = _preferredLanguageLocale(_selectedLanguage);
-      if (kIsWeb && language != 'en-US') {
-        await _tts.setLanguage('en-US');
-      } else {
-        await _tts.setLanguage(language);
-      }
-      await _tts.setVolume(1.0);
-      await _tts.setSpeechRate(0.68);
-    } catch (_) {}
-
-    try {
-      await _tts.stop();
-      await _tts.speak(normalizedText);
-      // Completion handled by _tts.setCompletionHandler listener.
-    } catch (_) {
+    final chunks = _splitIntoChunks(normalizedText);
+    if (chunks.isEmpty) {
       _ttsPlaying = false;
-      if (kIsWeb) {
-        try {
-          await _tts.setLanguage('en-US');
-          await _tts.setVolume(1.0);
-          await _tts.speak(normalizedText);
-          // Completion handled by listener.
-        } catch (_) {
-          _ttsPlaying = false;
-          onTtsComplete?.call();
+      return;
+    }
+
+    try {
+      final useBrowserSpeech = kIsWeb && language != 'tw';
+      Future<Uint8List>? nextFuture = useBrowserSpeech
+          ? null
+          : _fetchOrCacheChunk(
+              chunk: chunks[0],
+              language: language,
+              isCodeSwitch: isCodeSwitch,
+            );
+
+      for (var i = 0; i < chunks.length; i++) {
+        if (_muted || generation != _speakGeneration) return;
+        if (useBrowserSpeech) {
+          await speakWithBrowserSpeech(chunks[i], language: language);
+          continue;
         }
-      } else {
+
+        Uint8List currentBytes;
+        try {
+          currentBytes = await nextFuture!;
+        } catch (error) {
+          if (!kIsWeb || _muted || generation != _speakGeneration) rethrow;
+          await speakWithBrowserSpeech(chunks[i], language: language);
+          nextFuture = i + 1 < chunks.length
+              ? _fetchOrCacheChunk(
+                  chunk: chunks[i + 1],
+                  language: language,
+                  isCodeSwitch: isCodeSwitch,
+                )
+              : null;
+          continue;
+        }
+
+        nextFuture = i + 1 < chunks.length
+            ? _fetchOrCacheChunk(
+                chunk: chunks[i + 1],
+                language: language,
+                isCodeSwitch: isCodeSwitch,
+              )
+            : null;
+        if (_muted || generation != _speakGeneration) return;
+
+        try {
+          await _playBytesAndWait(currentBytes, generation);
+        } catch (error) {
+          if (!kIsWeb || _muted || generation != _speakGeneration) rethrow;
+          await _audioPlayer.stop();
+          await speakWithBrowserSpeech(chunks[i], language: language);
+        }
+      }
+
+      if (generation == _speakGeneration) {
+        _ttsPlaying = false;
         onTtsComplete?.call();
       }
+    } catch (error) {
+      if (generation == _speakGeneration) {
+        _ttsPlaying = false;
+      }
+      throw AiBridgeException('Kasa TTS failed: $error');
     }
   }
 
-  /// Stop ALL audio output immediately.
-  ///
-  /// Safe to call from any state — used for barge-in and cancel operations.
-  /// Does NOT fire [onTtsComplete]; callers that need to chain to listening
-  /// must handle that themselves.
   @override
   Future<void> stopPlayback({bool keepMicrophone = false}) async {
+    _speakGeneration++;
     onTtsComplete = null;
     _ttsPlaying = false;
+    if (kIsWeb) cancelBrowserSpeech();
     if (!keepMicrophone) {
       await stopBargeInMonitor();
     }
-    await _tts.stop();
     await _audioPlayer.stop();
   }
 
@@ -493,10 +498,10 @@ class VoiceAssistant implements VoiceAssistantBase {
 
   @override
   Future<void> dispose() async {
+    _speakGeneration++;
     onTtsComplete = null;
     await stopBargeInMonitor();
     await cancelRecording();
-    await _tts.stop();
     await _audioPlayer.dispose();
     _recorder.dispose();
     _ai.dispose();

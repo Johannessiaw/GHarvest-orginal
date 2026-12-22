@@ -16,8 +16,9 @@ class MarketplaceProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Material(
-      color: Theme.of(context).colorScheme.surface,
+      color: theme.colorScheme.surface,
       borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -118,9 +119,9 @@ class MarketplaceProductCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.place_outlined,
-                        color: AppColors.muted,
+                        color: theme.colorScheme.onSurfaceVariant,
                         size: 13,
                       ),
                       const SizedBox(width: 2),
@@ -129,8 +130,8 @@ class MarketplaceProductCard extends StatelessWidget {
                           item.location,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.muted,
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurfaceVariant,
                             fontSize: 11,
                           ),
                         ),

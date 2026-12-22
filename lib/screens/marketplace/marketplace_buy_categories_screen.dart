@@ -12,6 +12,7 @@ class MarketplaceBuyCategoriesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<MarketplaceController>();
+    final theme = Theme.of(context);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -24,9 +25,12 @@ class MarketplaceBuyCategoriesScreen extends StatelessWidget {
             style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Browse produce categories or find farm services near you.',
-            style: TextStyle(color: AppColors.muted, fontSize: 15),
+            style: TextStyle(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontSize: 15,
+            ),
           ),
           const SizedBox(height: 24),
 
@@ -36,10 +40,13 @@ class MarketplaceBuyCategoriesScreen extends StatelessWidget {
           const SizedBox(height: 24),
 
           // ── Services section header ──
-          const Row(
+          Row(
             children: [
-              Icon(Icons.room_service_outlined, color: AppColors.primary),
-              SizedBox(width: 8),
+              Icon(
+                Icons.room_service_outlined,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
               Text(
                 'Farm Services',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
@@ -117,8 +124,9 @@ class _FoodCategoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Material(
-      color: AppColors.surface,
+      color: theme.colorScheme.surface,
       borderRadius: BorderRadius.circular(18),
       elevation: 1,
       child: InkWell(
@@ -168,8 +176,8 @@ class _FoodCategoryCard extends StatelessWidget {
                             const SizedBox(width: 6),
                             Text(
                               '${ex.name} — ${ex.description}',
-                              style: const TextStyle(
-                                color: AppColors.muted,
+                              style: TextStyle(
+                                color: theme.colorScheme.onSurfaceVariant,
                                 fontSize: 12,
                               ),
                             ),
@@ -180,7 +188,10 @@ class _FoodCategoryCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: AppColors.muted),
+              Icon(
+                Icons.chevron_right,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ],
           ),
         ),
@@ -197,8 +208,9 @@ class _ServiceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Material(
-      color: AppColors.accent.withValues(alpha: 0.08),
+      color: theme.colorScheme.surfaceContainerHighest,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
@@ -211,7 +223,7 @@ class _ServiceCard extends StatelessWidget {
                 width: 54,
                 height: 54,
                 decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.15),
+                  color: theme.colorScheme.primary.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Center(
@@ -236,15 +248,18 @@ class _ServiceCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       service.subtitle,
-                      style: const TextStyle(
-                        color: AppColors.muted,
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurfaceVariant,
                         fontSize: 13,
                       ),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: AppColors.muted),
+              Icon(
+                Icons.chevron_right,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ],
           ),
         ),

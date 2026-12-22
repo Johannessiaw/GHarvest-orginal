@@ -1,0 +1,2716 @@
+=== FILE: lib\screens\transport\map_explorer_screen.dart ===
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:http/http.dart' as http;
+import 'package:gharvest/app_colors.dart';
+import 'package:gharvest/screens/transport/driver_tracking_screen.dart';
+import 'package:gharvest/screens/transport/register_transport_screen.dart';
+import 'package:gharvest/screens/transport/transport_type_screen.dart';
+import 'package:gharvest/services/location_service.dart';
+import 'package:gharvest/services/map_tile_cache.dart';
+import 'package:gharvest/widgets/map_landing_background.dart';
+import 'package:latlong2/latlong.dart';
+
+class MapExplorerScreen extends StatefulWidget {
+  const MapExplorerScreen({super.key});
+
+  @override
+  State<MapExplorerScreen> createState() => _MapExplorerScreenState();
+}
+
+class _MapExplorerScreenState extends State<MapExplorerScreen> {
+  static const _ghanaCenter = LatLng(7.9465, -1.0232);
+  static final _ghanaBounds = LatLngBounds(
+    LatLng(4.5, -3.5),
+    LatLng(11.5, 1.5),
+  );
+
+  final _mapController = MapController();
+  final _fromController = TextEditingController();
+  final _toController = TextEditingController();
+  StreamSubscription<LatLng>? _locationSubscription;
+  LatLng? _currentLocation;
+  LatLng? _fromLocation;
+  LatLng? _toLocation;
+  bool _isLocating = true;
+  bool _hasMovedToLocation = false;
+  bool _isSearching = false;
+  bool _showLiveMap = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLocation();
+  }
+
+  @override
+  void dispose() {
+    _locationSubscription?.cancel();
+    _mapController.dispose();
+    _fromController.dispose();
+    _toController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadLocation() async {
+    final lastKnown = await LocationService.instance.getLastKnownLocation();
+    if (!mounted) return;
+    if (lastKnown != null) {
+      setState(() {
+        _currentLocation = lastKnown;
+        _isLocating = false;
+      });
+      if (_showLiveMap) _moveTo(lastKnown, 14);
+      _hasMovedToLocation = false;
+    }
+
+    await _locationSubscription?.cancel();
+    _locationSubscription = LocationService.instance
+        .watchCurrentLocation()
+        .listen(
+          (location) {
+            if (!mounted) return;
+            setState(() {
+              _currentLocation = location;
+              _isLocating = false;
+            });
+            if (_showLiveMap && !_hasMovedToLocation) {
+              _moveTo(location, 14);
+              _hasMovedToLocation = true;
+            }
+          },
+          onError: (_) {
+            if (!mounted) return;
+            setState(() => _isLocating = false);
+          },
+        );
+  }
+
+  void _moveTo(LatLng point, double zoom) {
+    _mapController.move(point, zoom);
+  }
+
+  Future<void> _searchLocation({required bool isFrom}) async {
+    final query = (isFrom ? _fromController : _toController).text.trim();
+    if (query.isEmpty) return;
+
+    setState(() => _isSearching = true);
+    try {
+      final response = await http.get(
+        Uri.https('geocoding-api.open-meteo.com', '/v1/search', {
+          'name': query,
+          'count': '5',
+          'language': 'en',
+          'countryCode': 'GH',
+        }),
+      );
+      if (response.statusCode != 200) {
+        throw Exception('Location search failed');
+      }
+
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      final results = ((decoded['results'] as List<dynamic>?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(_MapSearchResult.fromJson)
+          .toList();
+      if (!mounted) return;
+      if (results.isEmpty) {
+        _showMessage('No Ghana location found for "$query".');
+        return;
+      }
+      await _showSearchResults(results, isFrom: isFrom);
+    } catch (_) {
+      if (mounted) {
+        _showMessage('Could not search for that location.');
+      }
+    } finally {
+      if (mounted) setState(() => _isSearching = false);
+    }
+  }
+
+  Future<void> _showSearchResults(
+    List<_MapSearchResult> results, {
+    required bool isFrom,
+  }) async {
+    final selected = await showModalBottomSheet<_MapSearchResult>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListView.separated(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          itemCount: results.length,
+          separatorBuilder: (_, _) => const Divider(height: 1),
+          itemBuilder: (context, index) {
+            final result = results[index];
+            return ListTile(
+              leading: const Icon(Icons.location_on_outlined),
+              title: Text(result.name),
+              subtitle: Text(result.detail),
+              onTap: () => Navigator.pop(context, result),
+            );
+          },
+        ),
+      ),
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      if (isFrom) {
+        _fromLocation = selected.point;
+        _fromController.text = selected.name;
+      } else {
+        _toLocation = selected.point;
+        _toController.text = selected.name;
+      }
+      _showLiveMap = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _moveTo(selected.point, 15);
+    });
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _zoomBy(double amount) {
+    final camera = _mapController.camera;
+    _moveTo(camera.center, (camera.zoom + amount).clamp(5, 18).toDouble());
+  }
+
+  void _openLiveMap() {
+    setState(() => _showLiveMap = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _useLiveLocation();
+    });
+  }
+
+  Future<void> _useLiveLocation() async {
+    setState(() => _isLocating = true);
+    final location = await LocationService.instance.getCurrentLocation();
+    if (!mounted) return;
+    setState(() {
+      _currentLocation = location ?? _currentLocation;
+      _isLocating = false;
+      _hasMovedToLocation = location != null;
+    });
+    if (location != null) {
+      _moveTo(location, 15);
+    } else {
+      _showMessage('Could not get your live location. Check GPS permissions.');
+      if (_currentLocation != null) _moveTo(_currentLocation!, 14);
+    }
+  }
+
+  void _openSeekTransportation() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const TransportTypeScreen()),
+    );
+  }
+
+  void _openLetsDrive() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const DriverTrackingScreen()),
+    );
+  }
+
+  void _openRegistration() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const RegisterTransportScreen()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final safeTop = MediaQuery.paddingOf(context).top;
+
+    final content = Stack(
+      children: [
+        if (_showLiveMap)
+          Positioned.fill(child: _buildLiveMap())
+        else
+          Positioned.fill(
+            child: MapLandingBackground(child: const SizedBox.expand()),
+          ),
+        if (_showLiveMap) ...[
+          Positioned(
+            top: safeTop + 12,
+            left: 16,
+            right: 16,
+            child: _buildSearchPanel(),
+          ),
+          Positioned(right: 16, bottom: 274, child: _buildMapControls()),
+        ] else
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 12,
+            child: _buildActionsPanel(),
+          ),
+      ],
+    );
+
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: content,
+    );
+  }
+
+  Widget _buildLiveMap() {
+    return FlutterMap(
+      mapController: _mapController,
+      options: MapOptions(
+        initialCenter: _currentLocation ?? _ghanaCenter,
+        initialZoom: _currentLocation == null ? 7 : 15,
+        minZoom: 5,
+        maxZoom: 18,
+        cameraConstraint: CameraConstraint.contain(bounds: _ghanaBounds),
+        interactionOptions: const InteractionOptions(
+          flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+        ),
+      ),
+      children: [
+        TileLayer(
+          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          userAgentPackageName: 'com.gharvest.app',
+          tileProvider: MapTileCache.instance.provider,
+          errorTileCallback: (_, _, _) {},
+        ),
+        MarkerLayer(
+          markers: [
+            if (_currentLocation != null)
+              Marker(
+                point: _currentLocation!,
+                width: 46,
+                height: 46,
+                child: const _CurrentLocationMarker(),
+              ),
+            if (_fromLocation != null)
+              Marker(
+                point: _fromLocation!,
+                width: 42,
+                height: 42,
+                child: const _PlaceMarker(label: 'FROM'),
+              ),
+            if (_toLocation != null)
+              Marker(
+                point: _toLocation!,
+                width: 42,
+                height: 42,
+                child: const _PlaceMarker(label: 'TO'),
+              ),
+          ],
+        ),
+        RichAttributionWidget(
+          alignment: AttributionAlignment.bottomRight,
+          attributions: const [
+            TextSourceAttribution('© OpenStreetMap contributors'),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSearchPanel() {
+    final theme = Theme.of(context);
+    return Material(
+      elevation: 5,
+      shadowColor: Colors.black26,
+      color: theme.colorScheme.surface.withValues(alpha: 0.96),
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildPlaceField(
+              controller: _fromController,
+              label: 'FROM',
+              hint: 'Search pickup place in Ghana',
+              isFrom: true,
+            ),
+            const SizedBox(height: 8),
+            _buildPlaceField(
+              controller: _toController,
+              label: 'TO',
+              hint: 'Search destination in Ghana',
+              isFrom: false,
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _openLiveMap,
+                icon: const Icon(Icons.map_outlined),
+                label: const Text('Open live Ghana map'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlaceField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required bool isFrom,
+  }) {
+    return TextField(
+      controller: controller,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        prefixIcon: Icon(
+          isFrom ? Icons.trip_origin : Icons.location_on_outlined,
+        ),
+        suffixIcon: _isSearching
+            ? const Padding(
+                padding: EdgeInsets.all(14),
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            : IconButton(
+                tooltip: 'Search $label',
+                icon: const Icon(Icons.search),
+                onPressed: () => _searchLocation(isFrom: isFrom),
+              ),
+        border: const OutlineInputBorder(),
+        isDense: true,
+      ),
+      onSubmitted: (_) => _searchLocation(isFrom: isFrom),
+    );
+  }
+
+  Widget _buildMapControls() {
+    final theme = Theme.of(context);
+    return Material(
+      elevation: 4,
+      color: theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Zoom in',
+            icon: const Icon(Icons.add),
+            onPressed: () => _zoomBy(1),
+          ),
+          const Divider(height: 1),
+          IconButton(
+            tooltip: 'Zoom out',
+            icon: const Icon(Icons.remove),
+            onPressed: () => _zoomBy(-1),
+          ),
+          const Divider(height: 1),
+          IconButton(
+            tooltip: 'My location',
+            icon: _isLocating
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.my_location),
+            onPressed: _isLocating ? null : _useLiveLocation,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionsPanel() {
+    final theme = Theme.of(context);
+    return Material(
+      elevation: 8,
+      shadowColor: Colors.black26,
+      color: theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(24),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Transportation',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Choose where you want to enter the GHarvest network.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _openLiveMap,
+              icon: const Icon(Icons.map_outlined),
+              label: const Text('Open live Ghana map'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 10),
+            _MapActionCard(
+              title: 'Seek Transportation',
+              subtitle: 'Arrange transport for goods or passengers',
+              icon: Icons.local_shipping_outlined,
+              color: AppColors.primary,
+              onTap: _openSeekTransportation,
+            ),
+            const SizedBox(height: 8),
+            _MapActionCard(
+              title: 'Let’s Drive',
+              subtitle: 'Receive and manage transportation jobs',
+              icon: Icons.directions_car_filled_outlined,
+              color: const Color(0xFF238C62),
+              onTap: _openLetsDrive,
+            ),
+            const SizedBox(height: 8),
+            _MapActionCard(
+              title: 'Register Means of Transport',
+              subtitle: 'Register a driver, vehicle or transport fleet',
+              icon: Icons.app_registration,
+              color: const Color(0xFFD97706),
+              onTap: _openRegistration,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MapActionCard extends StatelessWidget {
+  const _MapActionCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: color.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(icon, color: Colors.white),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CurrentLocationMarker extends StatelessWidget {
+  const _CurrentLocationMarker();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+        boxShadow: const [
+          BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 3)),
+        ],
+      ),
+      padding: const EdgeInsets.all(5),
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Color(0xFF2F80ED),
+          shape: BoxShape.circle,
+        ),
+        child: const Icon(Icons.navigation, color: Colors.white, size: 22),
+      ),
+    );
+  }
+}
+
+class _PlaceMarker extends StatelessWidget {
+  const _PlaceMarker({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.primary,
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(color: Colors.black26, blurRadius: 6, offset: Offset(0, 2)),
+        ],
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 9,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
+class _MapSearchResult {
+  const _MapSearchResult({
+    required this.name,
+    required this.detail,
+    required this.point,
+  });
+
+  final String name;
+  final String detail;
+  final LatLng point;
+
+  static _MapSearchResult fromJson(Map<String, dynamic> json) {
+    final name = (json['name'] ?? '').toString();
+    final parts = [
+      json['admin1'],
+      json['admin2'],
+      json['country'],
+    ].where((value) => value != null && value.toString().isNotEmpty);
+    return _MapSearchResult(
+      name: name,
+      detail: parts.join(', '),
+      point: LatLng(
+        (json['latitude'] as num).toDouble(),
+        (json['longitude'] as num).toDouble(),
+      ),
+    );
+  }
+}
+=== FILE: lib\screens\transport\transport_map_screen.dart ===
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:gharvest/app_colors.dart';
+import 'package:gharvest/data_models.dart';
+import 'package:gharvest/services/location_service.dart';
+import 'package:gharvest/services/map_tile_cache.dart';
+import 'package:gharvest/services/routing_service.dart';
+import 'package:gharvest/services/transport_tracking_service.dart';
+import 'package:gharvest/screens/transport/navigation_screen.dart';
+import 'package:gharvest/voice_assistant.dart';
+import 'package:gharvest/widgets/vehicle_visual_marker.dart';
+import 'package:latlong2/latlong.dart' hide Path;
+
+/// A Ghana transport map with live device location and route estimates.
+class TransportMapScreen extends StatefulWidget {
+  const TransportMapScreen({
+    super.key,
+    required this.transportType,
+    this.initialOrigin,
+    this.initialDestination,
+    this.originLabel,
+    this.destinationLabel,
+  });
+
+  final GhanaTransportType transportType;
+  final LatLng? initialOrigin;
+  final LatLng? initialDestination;
+  final String? originLabel;
+  final String? destinationLabel;
+
+  @override
+  State<TransportMapScreen> createState() => _TransportMapScreenState();
+}
+
+class _TransportMapScreenState extends State<TransportMapScreen>
+    with SingleTickerProviderStateMixin {
+  static const _ghanaCenter = LatLng(7.9465, -1.0232);
+
+  late final MapController _mapController;
+  late final AnimationController _driverMovementController;
+  LatLng? _myLocation;
+  LatLng? _origin;
+  LatLng? _destination;
+  RoadRoute? _route;
+  List<LiveTransportDriver> _drivers = const [];
+  Map<String, LiveTransportDriver> _previousDrivers = const {};
+  bool _isLoadingRoute = false;
+  bool _isLoadingLocation = true;
+  bool _hasLiveLocation = false;
+  bool _isRefreshingDrivers = false;
+  String? _driverError;
+  String? _focusedDriverId;
+  bool _selectingOrigin = false;
+  bool _originFollowsGps = true;
+  Timer? _driverRefreshTimer;
+  bool _driverRefreshInProgress = false;
+  StreamSubscription<LatLng>? _locationSubscription;
+
+  LatLng get _mapCenter => _myLocation ?? _ghanaCenter;
+  LatLng get _initialMapCenter =>
+      widget.initialOrigin ?? widget.initialDestination ?? _mapCenter;
+
+  @override
+  void initState() {
+    super.initState();
+    _origin = widget.initialOrigin;
+    _destination = widget.initialDestination;
+    _originFollowsGps = widget.initialOrigin == null;
+    _mapController = MapController();
+    _driverMovementController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2400),
+    )..addListener(_followSelectedDriver);
+    _driverRefreshTimer = Timer.periodic(
+      const Duration(seconds: 7),
+      (_) => _refreshNearbyDrivers(),
+    );
+    _startLiveLocation();
+  }
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    _locationSubscription?.cancel();
+    _driverRefreshTimer?.cancel();
+    _driverMovementController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadCurrentLocation() async {
+    setState(() {
+      _isLoadingLocation = true;
+      _route = null;
+      _focusedDriverId = null;
+      _originFollowsGps = true;
+    });
+    final location = await LocationService.instance.getCurrentLocation();
+    if (!mounted) return;
+    setState(() {
+      _myLocation = location ?? _myLocation;
+      if (location != null && _originFollowsGps) _origin = location;
+      _isLoadingLocation = false;
+      _hasLiveLocation = location != null;
+    });
+    if (location != null) {
+      if (_focusedDriverId == null) _mapController.move(location, 15);
+      _refreshRoute();
+      _refreshNearbyDrivers();
+    } else {
+      _showMessage('Could not get your location. Check GPS permissions.');
+    }
+  }
+
+  Future<void> _startLiveLocation() async {
+    final lastKnown = await LocationService.instance.getLastKnownLocation();
+    if (!mounted) return;
+    if (lastKnown != null && _myLocation == null) {
+      setState(() {
+        _myLocation = lastKnown;
+        if (_originFollowsGps) _origin = lastKnown;
+        _isLoadingLocation = false;
+        _hasLiveLocation = false;
+      });
+      _mapController.move(widget.initialDestination ?? lastKnown, 15);
+      _refreshRoute();
+      _refreshNearbyDrivers();
+    }
+    await _locationSubscription?.cancel();
+    _locationSubscription = LocationService.instance
+        .watchCurrentLocation()
+        .listen(
+          (location) {
+            if (!mounted) return;
+            setState(() {
+              _myLocation = location;
+              if (_originFollowsGps) _origin = location;
+              _isLoadingLocation = false;
+              _hasLiveLocation = true;
+            });
+            if (_focusedDriverId == null &&
+                _destination == null &&
+                widget.initialDestination == null) {
+              _mapController.move(location, 15);
+            }
+            _refreshRoute();
+            _refreshNearbyDrivers();
+          },
+          onError: (Object error) {
+            if (!mounted) return;
+            setState(() {
+              _isLoadingLocation = false;
+              _hasLiveLocation = false;
+            });
+          },
+        );
+  }
+
+  void _onMapTap(LatLng point) {
+    setState(() {
+      if (_selectingOrigin) {
+        _origin = point;
+        _originFollowsGps = false;
+      } else {
+        _destination = point;
+      }
+      _route = null;
+      _focusedDriverId = null;
+    });
+    if (_origin != null && _destination != null) _refreshRoute();
+  }
+
+  Future<void> _refreshRoute() async {
+    final origin = _origin;
+    final destination = _destination;
+    if (origin == null || destination == null) return;
+    setState(() {
+      _isLoadingRoute = true;
+      _route = null;
+    });
+
+    final route = await RoutingService.instance.fetchRoadRoute(
+      origin,
+      destination,
+    );
+    if (!mounted) return;
+
+    final selectedRoute =
+        route ??
+        RoutingService.straightLineRoute(
+          origin,
+          destination,
+          widget.transportType.avgSpeedKmh,
+        );
+    setState(() {
+      _route = selectedRoute;
+      _isLoadingRoute = false;
+    });
+
+    if (selectedRoute.isEstimated) {
+      VoiceAssistant.instance.speak(
+        'This is a straight-line distance estimate, not a road route.',
+      );
+    }
+  }
+
+  void _useCurrentLocationAsOrigin() {
+    if (_myLocation == null) {
+      _showMessage('Allow location access to set your starting point.');
+      return;
+    }
+
+    setState(() {
+      _origin = _myLocation;
+      _originFollowsGps = true;
+      _selectingOrigin = false;
+    });
+    _refreshRoute();
+  }
+
+  void _openNavigation() {
+    final route = _route;
+    final origin = _origin;
+    final destination = _destination;
+    if (route == null ||
+        route.isEstimated ||
+        origin == null ||
+        destination == null) {
+      _showMessage('A real road route is required for navigation.');
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => NavigationScreen(
+          origin: origin,
+          destination: destination,
+          route: route,
+        ),
+      ),
+    );
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _showBookingNotice() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.info_outline, color: AppColors.primary),
+        title: const Text('Ride booking is not connected yet'),
+        content: const Text(
+          'Nearby driver locations are live, but this app cannot request or '
+          'assign a driver, or track an assigned trip yet.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Got it'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _refreshNearbyDrivers() async {
+    final location = _origin ?? _myLocation;
+    if (location == null || _driverRefreshInProgress) return;
+    _driverRefreshInProgress = true;
+    if (!_isRefreshingDrivers && mounted) {
+      setState(() {
+        _isRefreshingDrivers = true;
+        _driverError = null;
+      });
+    }
+    try {
+      final drivers = await TransportTrackingService.instance.getNearbyDrivers(
+        location: location,
+        vehicleType: widget.transportType.id,
+      );
+      if (!mounted) return;
+      _previousDrivers = {for (final driver in _drivers) driver.id: driver};
+      setState(() {
+        _drivers = drivers;
+        _driverError = null;
+        _isRefreshingDrivers = false;
+        if (_focusedDriverId != null &&
+            !drivers.any((driver) => driver.id == _focusedDriverId)) {
+          _focusedDriverId = null;
+        }
+      });
+      _driverMovementController.forward(from: 0);
+    } catch (error) {
+      if (!mounted) return;
+      final now = DateTime.now();
+      _previousDrivers = const {};
+      setState(() {
+        _drivers = _drivers
+            .where((driver) => now.difference(driver.updatedAt).inSeconds < 90)
+            .toList();
+        _driverError = 'Live driver service unavailable: $error';
+        _isRefreshingDrivers = false;
+      });
+    } finally {
+      _driverRefreshInProgress = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final safeTop = MediaQuery.paddingOf(context).top;
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: FlutterMap(
+              mapController: _mapController,
+              options: MapOptions(
+                initialCenter: _initialMapCenter,
+                initialZoom: 14,
+                minZoom: 5,
+                maxZoom: 18,
+                onTap: (_, point) => _onMapTap(point),
+                interactionOptions: const InteractionOptions(
+                  flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                ),
+              ),
+              children: [
+                TileLayer(
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  userAgentPackageName: 'com.gharvest.app',
+                  tileProvider: MapTileCache.instance.provider,
+                  errorTileCallback: (_, _, _) {},
+                ),
+                if (_route != null)
+                  PolylineLayer(
+                    polylines: [
+                      Polyline(
+                        points: _route!.points,
+                        color: AppColors.primary,
+                        strokeWidth: 9,
+                      ),
+                      Polyline(
+                        points: _route!.points,
+                        color: const Color(0xFF53B889),
+                        strokeWidth: 5,
+                      ),
+                    ],
+                  ),
+                _buildMapMarkerLayer(),
+                RichAttributionWidget(
+                  alignment: AttributionAlignment.bottomRight,
+                  attributions: const [
+                    TextSourceAttribution('© OpenStreetMap contributors'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            top: safeTop + 10,
+            left: 16,
+            right: 16,
+            child: _buildTopPanel(),
+          ),
+          Positioned(
+            right: 16,
+            bottom: _route == null ? 360 : 410,
+            child: _buildMapControls(),
+          ),
+          Positioned(left: 16, right: 16, bottom: 12, child: _buildRideCard()),
+        ],
+      ),
+    );
+  }
+
+  void _followSelectedDriver() {
+    final id = _focusedDriverId;
+    if (id == null || !mounted) return;
+    LiveTransportDriver? current;
+    for (final driver in _drivers) {
+      if (driver.id == id) {
+        current = driver;
+        break;
+      }
+    }
+    if (current == null) return;
+    final previous = _previousDrivers[id]?.location;
+    final point = previous == null
+        ? current.location
+        : LatLng(
+            previous.latitude +
+                (current.location.latitude - previous.latitude) *
+                    _driverMovementController.value,
+            previous.longitude +
+                (current.location.longitude - previous.longitude) *
+                    _driverMovementController.value,
+          );
+    _mapController.move(point, _mapController.camera.zoom);
+  }
+
+  Widget _buildMapMarkerLayer() => AnimatedBuilder(
+    animation: _driverMovementController,
+    builder: (context, _) => MarkerLayer(markers: _buildMapMarkers()),
+  );
+
+  List<Marker> _buildMapMarkers() {
+    final markers = <Marker>[];
+    if (_myLocation != null && _origin != _myLocation) {
+      markers.add(
+        Marker(
+          width: 44,
+          height: 44,
+          point: _myLocation!,
+          child: const _CurrentLocationMarker(),
+        ),
+      );
+    }
+
+    if (_origin != null) {
+      markers.add(
+        Marker(
+          width: 42,
+          height: 50,
+          point: _origin!,
+          alignment: Alignment.topCenter,
+          child: const _RoutePointMarker(
+            icon: Icons.trip_origin,
+            color: Color(0xFF2E9D68),
+            label: 'FROM',
+          ),
+        ),
+      );
+    }
+
+    if (_destination != null) {
+      markers.add(
+        Marker(
+          width: 42,
+          height: 50,
+          point: _destination!,
+          alignment: Alignment.topCenter,
+          child: const _RoutePointMarker(
+            icon: Icons.location_on,
+            color: Color(0xFFE45D4D),
+            label: 'TO',
+          ),
+        ),
+      );
+    }
+
+    for (final driver in _drivers) {
+      final isSelected = _focusedDriverId == driver.id;
+      final zoom = _mapController.camera.zoom;
+      final previous = _previousDrivers[driver.id]?.location;
+      final point = previous == null
+          ? driver.location
+          : LatLng(
+              previous.latitude +
+                  (driver.location.latitude - previous.latitude) *
+                      _driverMovementController.value,
+              previous.longitude +
+                  (driver.location.longitude - previous.longitude) *
+                      _driverMovementController.value,
+            );
+      markers.add(
+        Marker(
+          width: zoom >= 16 && isSelected ? 96 : 56,
+          height: zoom >= 16 && isSelected ? 96 : 56,
+          point: point,
+          child: VehicleVisualMarker(
+            vehicleType: driver.vehicleType,
+            zoom: zoom,
+            selected: isSelected,
+            onTap: () => _showDriverUpdate(driver),
+          ),
+        ),
+      );
+    }
+    return markers;
+  }
+
+  void _showDriverUpdate(LiveTransportDriver driver) {
+    final age = DateTime.now().difference(driver.updatedAt).inSeconds;
+    setState(() => _focusedDriverId = driver.id);
+    _mapController.move(driver.location, _mapController.camera.zoom);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            '${widget.transportType.name} · location updated '
+            '${age < 10 ? 'just now' : '$age sec ago'}',
+          ),
+        ),
+      );
+  }
+
+  Widget _buildTopPanel() {
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        Row(
+          children: [
+            _MapIconButton(
+              icon: Icons.arrow_back,
+              tooltip: 'Go back',
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: _panelDecoration(),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(
+                        color: _hasLiveLocation
+                            ? const Color(0xFF36A875)
+                            : AppColors.accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        _isLoadingLocation
+                            ? 'Finding your location...'
+                            : _hasLiveLocation
+                            ? 'Your location'
+                            : _myLocation != null
+                            ? 'Saved location'
+                            : 'Ghana · tap map to explore',
+                        style: TextStyle(
+                          color: theme.colorScheme.onSurface,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Icon(
+                      _hasLiveLocation
+                          ? Icons.gps_fixed
+                          : Icons.location_searching,
+                      color: AppColors.primary,
+                      size: 19,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _buildRouteFields(),
+        const SizedBox(height: 10),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+            decoration: BoxDecoration(
+              color: _driverError != null
+                  ? theme.colorScheme.errorContainer
+                  : theme.colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  _driverError != null
+                      ? Icons.cloud_off_outlined
+                      : _drivers.isNotEmpty
+                      ? Icons.radar
+                      : Icons.directions_car_outlined,
+                  size: 14,
+                  color: _driverError != null
+                      ? theme.colorScheme.onErrorContainer
+                      : AppColors.primary,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  _focusedDriverId != null
+                      ? 'Following selected live driver'
+                      : _myLocation == null
+                      ? 'Waiting for your location...'
+                      : _driverError != null
+                      ? 'Live driver connection unavailable'
+                      : _isRefreshingDrivers && _drivers.isEmpty
+                      ? 'Finding live drivers...'
+                      : _drivers.isEmpty
+                      ? 'No live drivers nearby'
+                      : '${_drivers.length} live ${_drivers.length == 1 ? 'driver' : 'drivers'} nearby',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: _driverError != null
+                        ? theme.colorScheme.error
+                        : theme.colorScheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRouteFields() {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: _panelDecoration(),
+      child: Column(
+        children: [
+          _RouteLocationButton(
+            icon: Icons.trip_origin,
+            tint: const Color(0xFF2E9D68),
+            label: 'FROM',
+            value: _originFollowsGps && _origin != null
+                ? 'Current location'
+                : _pointLabel(
+                    _origin,
+                    widget.originLabel,
+                    widget.initialOrigin,
+                    'Choose start point',
+                  ),
+            selected: _selectingOrigin,
+            onTap: () => setState(() {
+              _selectingOrigin = true;
+              _focusedDriverId = null;
+            }),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 14),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                height: 12,
+                width: 1,
+                color: theme.colorScheme.outlineVariant,
+              ),
+            ),
+          ),
+          _RouteLocationButton(
+            icon: Icons.location_on,
+            tint: const Color(0xFFE45D4D),
+            label: 'TO',
+            value: _pointLabel(
+              _destination,
+              widget.destinationLabel,
+              widget.initialDestination,
+              'Choose destination',
+            ),
+            selected: !_selectingOrigin,
+            onTap: () => setState(() {
+              _selectingOrigin = false;
+              _focusedDriverId = null;
+            }),
+          ),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              Icon(
+                Icons.touch_app_outlined,
+                size: 15,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Tap FROM or TO, then tap the map to place its pin.',
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: _myLocation == null
+                    ? _loadCurrentLocation
+                    : _useCurrentLocationAsOrigin,
+                child: const Text('Use GPS'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _pointLabel(
+    LatLng? point,
+    String? initialLabel,
+    LatLng? initialPoint,
+    String emptyLabel,
+  ) {
+    if (point == null) return emptyLabel;
+    if (initialLabel != null && point == initialPoint) {
+      return initialLabel;
+    }
+    return '${point.latitude.toStringAsFixed(5)}, '
+        '${point.longitude.toStringAsFixed(5)}';
+  }
+
+  Widget _buildMapControls() {
+    return Column(
+      children: [
+        _MapIconButton(
+          icon: _isLoadingLocation
+              ? Icons.hourglass_top
+              : _focusedDriverId == null
+              ? Icons.my_location
+              : Icons.location_searching,
+          tooltip: 'Center on my location',
+          onPressed: _isLoadingLocation ? null : _loadCurrentLocation,
+        ),
+        const SizedBox(height: 10),
+        _MapIconButton(
+          icon: Icons.add,
+          onPressed: () => _mapController.move(
+            _origin ?? _destination ?? _mapCenter,
+            (_mapController.camera.zoom + 1).clamp(5.0, 18.0),
+          ),
+        ),
+        const SizedBox(height: 8),
+        _MapIconButton(
+          icon: Icons.remove,
+          onPressed: () => _mapController.move(
+            _origin ?? _destination ?? _mapCenter,
+            (_mapController.camera.zoom - 1).clamp(5.0, 18.0),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRideCard() {
+    final theme = Theme.of(context);
+    final route = _route;
+    final fare = route == null
+        ? null
+        : widget.transportType.baseFareGhc +
+              route.distanceKm * widget.transportType.farePerKmGhc;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF14251C).withValues(alpha: .18),
+            blurRadius: 28,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 38,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0xFFDCE3DE),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: .09),
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Icon(
+                  widget.transportType.icon,
+                  color: AppColors.primary,
+                  size: 28,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.transportType.name,
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurface,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${widget.transportType.capacity} capacity · ${widget.transportType.avgSpeedKmh.round()} km/h avg.',
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (fare != null)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      'EST. FARE',
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: .7,
+                      ),
+                    ),
+                    Text(
+                      'GH₵${fare.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Text(
+                  'GH₵${widget.transportType.baseFareGhc.toStringAsFixed(0)}+',
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+            ],
+          ),
+          if (route != null) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.route_outlined,
+                    size: 18,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      '${route.distanceKm.toStringAsFixed(1)} km · ${route.durationMinutes.round()} min${route.isEstimated ? ' direct estimate' : ''}',
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurface,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (_isLoadingRoute)
+                    const SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              route.isEstimated
+                  ? 'Straight-line estimate only; not a drivable route.'
+                  : 'Travel time and fare are estimates.',
+              style: TextStyle(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontSize: 11,
+              ),
+            ),
+          ] else ...[
+            const SizedBox(height: 10),
+            Text(
+              _origin == null || _destination == null
+                  ? 'Set both map pins to preview your route and estimated fare.'
+                  : 'Calculating your road route and fare estimate.',
+              style: TextStyle(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontSize: 12,
+                height: 1.35,
+              ),
+            ),
+          ],
+          if (_driverError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _driverError!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: theme.colorScheme.error, fontSize: 11),
+            ),
+          ] else if (_myLocation != null &&
+              !_isRefreshingDrivers &&
+              _drivers.isEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              'No approved drivers are currently sharing a fresh location nearby.',
+              style: TextStyle(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontSize: 11,
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          if (route != null && !route.isEstimated)
+            FilledButton.icon(
+              onPressed: _openNavigation,
+              icon: const Icon(Icons.navigation_outlined),
+              label: const Text('Start full-screen navigation'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+                backgroundColor: theme.colorScheme.secondary,
+                foregroundColor: theme.colorScheme.onSecondary,
+              ),
+            ),
+          if (route != null && !route.isEstimated) const SizedBox(height: 8),
+          FilledButton(
+            onPressed: route == null ? null : _showBookingNotice,
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              disabledBackgroundColor:
+                  theme.colorScheme.surfaceContainerHighest,
+              foregroundColor: theme.colorScheme.onPrimary,
+              minimumSize: const Size.fromHeight(50),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(15),
+              ),
+            ),
+            child: Text(
+              route == null ? 'Choose a destination' : 'Request ride',
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            'Nearby GPS tracking is live · Ride requests and booking are not connected',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontSize: 10,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  BoxDecoration _panelDecoration() => BoxDecoration(
+    color: Theme.of(context).colorScheme.surface,
+    borderRadius: BorderRadius.circular(17),
+    boxShadow: [
+      BoxShadow(
+        color: const Color(0xFF14251C).withValues(alpha: .12),
+        blurRadius: 20,
+        offset: const Offset(0, 4),
+      ),
+    ],
+  );
+}
+
+class _MapIconButton extends StatelessWidget {
+  const _MapIconButton({
+    required this.icon,
+    required this.onPressed,
+    this.tooltip = 'Map control',
+  });
+
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surface,
+      elevation: 3,
+      shadowColor: const Color(0xFF14251C).withValues(alpha: .18),
+      shape: const CircleBorder(),
+      child: IconButton(
+        onPressed: onPressed,
+        icon: Icon(icon, color: theme.colorScheme.primary, size: 21),
+        constraints: const BoxConstraints.tightFor(width: 46, height: 46),
+        tooltip: tooltip,
+      ),
+    );
+  }
+}
+
+class _RouteLocationButton extends StatelessWidget {
+  const _RouteLocationButton({
+    required this.icon,
+    required this.tint,
+    required this.label,
+    required this.value,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color tint;
+  final String label;
+  final String value;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: selected
+          ? theme.colorScheme.primary.withValues(alpha: .08)
+          : Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: tint),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 34,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: .5,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurface,
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+              if (selected)
+                Icon(
+                  Icons.touch_app_outlined,
+                  size: 16,
+                  color: theme.colorScheme.primary,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RoutePointMarker extends StatelessWidget {
+  const _RoutePointMarker({
+    required this.icon,
+    required this.color,
+    required this.label,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, color: color, size: 32),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontSize: 8,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _CurrentLocationMarker extends StatelessWidget {
+  const _CurrentLocationMarker();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF3789E8).withValues(alpha: .18),
+        shape: BoxShape.circle,
+      ),
+      child: Center(
+        child: Container(
+          width: 18,
+          height: 18,
+          decoration: BoxDecoration(
+            color: const Color(0xFF3789E8),
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 3),
+            boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 5)],
+          ),
+        ),
+      ),
+    );
+  }
+}
+=== FILE: lib\screens\transport\navigation_screen.dart ===
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:gharvest/services/location_service.dart';
+import 'package:gharvest/services/map_tile_cache.dart';
+import 'package:gharvest/services/routing_service.dart';
+import 'package:gharvest/voice_assistant.dart';
+import 'package:latlong2/latlong.dart';
+
+class NavigationScreen extends StatefulWidget {
+  const NavigationScreen({
+    super.key,
+    required this.origin,
+    required this.destination,
+    required this.route,
+  });
+
+  final LatLng origin;
+  final LatLng destination;
+  final RoadRoute route;
+
+  @override
+  State<NavigationScreen> createState() => _NavigationScreenState();
+}
+
+class _NavigationScreenState extends State<NavigationScreen> {
+  final _mapController = MapController();
+  final _distance = const Distance();
+  StreamSubscription<LatLng>? _locationSubscription;
+  RoadRoute? _route;
+  LatLng? _currentLocation;
+  int _stepIndex = 0;
+  bool _voiceEnabled = true;
+  bool _isRerouting = false;
+  bool _isLoading = true;
+  String _language = 'en-GH';
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _route = widget.route;
+    _isLoading = false;
+    _startLocation();
+  }
+
+  @override
+  void dispose() {
+    _locationSubscription?.cancel();
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _startLocation() async {
+    final lastKnown = await LocationService.instance.getLastKnownLocation();
+    if (lastKnown != null && mounted) {
+      setState(() => _currentLocation = lastKnown);
+      _mapController.move(lastKnown, 15);
+    }
+    await _locationSubscription?.cancel();
+    _locationSubscription = LocationService.instance
+        .watchCurrentLocation()
+        .listen(
+          _onLocation,
+          onError: (_) {
+            if (mounted) {
+              setState(
+                () => _error =
+                    'GPS updates stopped. Navigation may not be accurate.',
+              );
+            }
+          },
+        );
+  }
+
+  void _onLocation(LatLng location) {
+    if (!mounted) return;
+    setState(() => _currentLocation = location);
+    _mapController.move(location, _mapController.camera.zoom);
+    _updateStep(location);
+    _checkForReroute(location);
+  }
+
+  void _updateStep(LatLng location) {
+    final route = _route;
+    if (route == null || route.steps.isEmpty) return;
+    var nearest = 0;
+    var nearestDistance = double.infinity;
+    for (var index = 0; index < route.steps.length; index++) {
+      final distance = _distance.as(
+        LengthUnit.Meter,
+        location,
+        route.steps[index].location,
+      );
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearest = index;
+      }
+    }
+    if (nearest == _stepIndex) return;
+    setState(() => _stepIndex = nearest);
+    if (_voiceEnabled) {
+      VoiceAssistant.instance.speak(
+        _instructionForLanguage(route.steps[nearest].instruction),
+      );
+    }
+  }
+
+  Future<void> _checkForReroute(LatLng location) async {
+    final route = _route;
+    if (route == null || route.points.isEmpty || _isRerouting || _isLoading) {
+      return;
+    }
+    var nearest = double.infinity;
+    for (final point in route.points) {
+      final distance = _distance.as(LengthUnit.Meter, location, point);
+      if (distance < nearest) nearest = distance;
+    }
+    if (nearest <= 150) return;
+
+    setState(() {
+      _isRerouting = true;
+      _error = 'Recalculating route from your current location...';
+    });
+    final updated = await RoutingService.instance.fetchRoadRoute(
+      location,
+      widget.destination,
+    );
+    if (!mounted) return;
+    setState(() {
+      _route = updated;
+      _stepIndex = 0;
+      _isRerouting = false;
+      _error = updated == null
+          ? 'Road route unavailable. Showing the previous route.'
+          : null;
+    });
+    if (updated != null && _voiceEnabled) {
+      VoiceAssistant.instance.speak('Route updated.');
+    }
+  }
+
+  String _instructionForLanguage(String instruction) {
+    if (_language != 'tw') return instruction;
+    final lower = instruction.toLowerCase();
+    if (lower.contains('right')) return 'Dane nifa.';
+    if (lower.contains('left')) return 'Dane benkum.';
+    if (lower.contains('continue')) return 'To so.';
+    if (lower.contains('arrive')) return 'Wo adu wo beae.';
+    return 'To so.';
+  }
+
+  void _toggleLanguage(String language) {
+    setState(() => _language = language);
+    VoiceAssistant.instance.setLanguage(language);
+  }
+
+  double _remainingMeters() {
+    final route = _route;
+    final location = _currentLocation;
+    if (route == null || location == null || route.points.isEmpty) return 0;
+    var nearestIndex = 0;
+    var nearestDistance = double.infinity;
+    for (var index = 0; index < route.points.length; index++) {
+      final distance = _distance.as(
+        LengthUnit.Meter,
+        location,
+        route.points[index],
+      );
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearestIndex = index;
+      }
+    }
+    var remaining = nearestDistance;
+    for (var index = nearestIndex; index < route.points.length - 1; index++) {
+      remaining += _distance.as(
+        LengthUnit.Meter,
+        route.points[index],
+        route.points[index + 1],
+      );
+    }
+    return remaining;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final route = _route;
+    final step = route != null && route.steps.isNotEmpty
+        ? route.steps[_stepIndex.clamp(0, route.steps.length - 1)]
+        : null;
+    final remainingMeters = _remainingMeters();
+    final double remainingMinutes = route == null || route.distanceKm == 0
+        ? 0
+        : (remainingMeters / 1000 / route.distanceKm) * route.durationMinutes;
+
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: FlutterMap(
+              mapController: _mapController,
+              options: MapOptions(
+                initialCenter: widget.origin,
+                initialZoom: 15,
+                interactionOptions: const InteractionOptions(
+                  flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                ),
+              ),
+              children: [
+                TileLayer(
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  userAgentPackageName: 'com.gharvest.app',
+                  tileProvider: MapTileCache.instance.provider,
+                  errorTileCallback: (_, _, _) {},
+                ),
+                if (route != null)
+                  PolylineLayer(
+                    polylines: [
+                      Polyline(
+                        points: route.points,
+                        color: theme.colorScheme.primary,
+                        strokeWidth: 8,
+                      ),
+                    ],
+                  ),
+                MarkerLayer(
+                  markers: [
+                    if (_currentLocation != null)
+                      Marker(
+                        point: _currentLocation!,
+                        width: 48,
+                        height: 48,
+                        child: const _NavigationLocationMarker(),
+                      ),
+                    Marker(
+                      point: widget.destination,
+                      width: 44,
+                      height: 44,
+                      child: const Icon(
+                        Icons.location_on,
+                        color: Colors.red,
+                        size: 42,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 12,
+            left: 16,
+            right: 16,
+            child: _InstructionPanel(
+              instruction: step?.instruction ?? 'Follow the road route.',
+              remainingMeters: remainingMeters,
+              remainingMinutes: remainingMinutes,
+              voiceEnabled: _voiceEnabled,
+              language: _language,
+              onToggleVoice: () =>
+                  setState(() => _voiceEnabled = !_voiceEnabled),
+              onLanguageChanged: _toggleLanguage,
+            ),
+          ),
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 20,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_error != null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.errorContainer,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        color: theme.colorScheme.onErrorContainer,
+                      ),
+                    ),
+                  ),
+                FilledButton.icon(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close),
+                  label: const Text('Exit navigation'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(50),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_isLoading || _isRerouting)
+            const Positioned.fill(
+              child: ColoredBox(
+                color: Colors.black26,
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InstructionPanel extends StatelessWidget {
+  const _InstructionPanel({
+    required this.instruction,
+    required this.remainingMeters,
+    required this.remainingMinutes,
+    required this.voiceEnabled,
+    required this.language,
+    required this.onToggleVoice,
+    required this.onLanguageChanged,
+  });
+
+  final String instruction;
+  final double remainingMeters;
+  final double remainingMinutes;
+  final bool voiceEnabled;
+  final String language;
+  final VoidCallback onToggleVoice;
+  final ValueChanged<String> onLanguageChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      elevation: 6,
+      color: theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(18),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              instruction,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${(remainingMeters / 1000).toStringAsFixed(1)} km · '
+              '${remainingMinutes.round()} min remaining',
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                IconButton(
+                  tooltip: voiceEnabled
+                      ? 'Disable voice guidance'
+                      : 'Enable voice guidance',
+                  icon: Icon(voiceEnabled ? Icons.volume_up : Icons.volume_off),
+                  onPressed: onToggleVoice,
+                ),
+                const Spacer(),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'en-GH', label: Text('EN')),
+                    ButtonSegment(value: 'tw', label: Text('Twi')),
+                  ],
+                  selected: {language},
+                  onSelectionChanged: (selected) =>
+                      onLanguageChanged(selected.first),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NavigationLocationMarker extends StatelessWidget {
+  const _NavigationLocationMarker();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: Colors.white,
+      shape: BoxShape.circle,
+      boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8)],
+    ),
+    padding: const EdgeInsets.all(5),
+    child: const DecoratedBox(
+      decoration: BoxDecoration(
+        color: Color(0xFF2F80ED),
+        shape: BoxShape.circle,
+      ),
+      child: Icon(Icons.navigation, color: Colors.white, size: 24),
+    ),
+  );
+}
+=== FILE: lib\screens\marketplace\farm_trace_map_screen.dart ===
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:gharvest/app_colors.dart';
+import 'package:gharvest/models/marketplace_models.dart';
+import 'package:gharvest/screens/transport/transport_type_screen.dart';
+import 'package:gharvest/services/location_service.dart';
+import 'package:gharvest/services/routing_service.dart';
+import 'package:gharvest/voice_assistant.dart';
+import 'package:latlong2/latlong.dart';
+
+/// Map screen to trace the farm / seller location for a marketplace item.
+class FarmTraceMapScreen extends StatefulWidget {
+  const FarmTraceMapScreen({super.key, required this.item});
+
+  final MarketplaceItem item;
+
+  @override
+  State<FarmTraceMapScreen> createState() => _FarmTraceMapScreenState();
+}
+
+class _FarmTraceMapScreenState extends State<FarmTraceMapScreen> {
+  static const _ghanaCenter = LatLng(7.9465, -1.0232);
+
+  RoadRoute? _route;
+  LatLng? _myLocation;
+  bool _isLoading = false;
+
+  LatLng? get _farmLocation =>
+      widget.item.latitude == null || widget.item.longitude == null
+      ? null
+      : LatLng(widget.item.latitude!, widget.item.longitude!);
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLocation();
+  }
+
+  Future<void> _loadLocation() async {
+    final location = await LocationService.instance.getCurrentLocation();
+    if (mounted && location != null) {
+      setState(() => _myLocation = location);
+    }
+  }
+
+  Future<void> _fetchRoute() async {
+    final farmLocation = _farmLocation;
+    final myLocation = _myLocation;
+    if (farmLocation == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('The seller has not pinned an exact collection point.'),
+        ),
+      );
+      return;
+    }
+    if (myLocation == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Allow GPS to preview a route from you.')),
+      );
+      return;
+    }
+    setState(() => _isLoading = true);
+    final route = await RoutingService.instance.fetchRoadRoute(
+      myLocation,
+      farmLocation,
+    );
+    if (!mounted) return;
+    setState(() {
+      _route =
+          route ??
+          RoutingService.straightLineRoute(myLocation, farmLocation, 30);
+      _isLoading = false;
+    });
+    VoiceAssistant.instance.speak(
+      'Wo afuwa no na ɛwɔ ha. Na ɛbɛn kwan bɛyɛ kilomita 2.',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppBar(
+        title: const Text('Produce collection point'),
+        backgroundColor: theme.colorScheme.primary,
+        foregroundColor: theme.colorScheme.onPrimary,
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: FlutterMap(
+              options: MapOptions(
+                initialCenter: _farmLocation ?? _myLocation ?? _ghanaCenter,
+                initialZoom: _farmLocation == null ? 6 : 14,
+                minZoom: 5,
+                maxZoom: 17,
+                onTap: (_, _) => _fetchRoute(),
+              ),
+              children: [
+                TileLayer(
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  userAgentPackageName: 'com.gharvest.app',
+                ),
+                if (_route != null)
+                  PolylineLayer(
+                    polylines: [
+                      Polyline(
+                        points: _route!.points,
+                        color: AppColors.accent,
+                        strokeWidth: 5,
+                      ),
+                    ],
+                  ),
+                MarkerLayer(
+                  markers: [
+                    if (_farmLocation != null)
+                      Marker(
+                        width: 48,
+                        height: 48,
+                        point: _farmLocation!,
+                        child: const Icon(
+                          Icons.agriculture,
+                          color: AppColors.primary,
+                          size: 40,
+                        ),
+                      ),
+                    if (_myLocation != null)
+                      Marker(
+                        width: 40,
+                        height: 40,
+                        point: _myLocation!,
+                        child: const Icon(
+                          Icons.my_location,
+                          color: Colors.blue,
+                          size: 32,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black12,
+                  blurRadius: 12,
+                  offset: Offset(0, -2),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.title,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.place_outlined,
+                      color: theme.colorScheme.onSurfaceVariant,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      _farmLocation == null
+                          ? 'Exact collection point not pinned'
+                          : 'Collection point: ${item.location}',
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _farmLocation == null ? null : _fetchRoute,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          minimumSize: const Size.fromHeight(48),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon: _isLoading
+                            ? SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: theme.colorScheme.onPrimary,
+                                ),
+                              )
+                            : const Icon(Icons.route),
+                        label: const Text('Route from my location'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_farmLocation != null) ...[
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => TransportTypeScreen(
+                            initialDestination: _farmLocation,
+                            destinationLabel: item.location.isEmpty
+                                ? item.title
+                                : '${item.title} · ${item.location}',
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.local_shipping_outlined),
+                    label: const Text('Find transport to this produce'),
+                  ),
+                ],
+                if (_route != null) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _TraceStat(
+                        icon: Icons.straighten,
+                        label: '${_route!.distanceKm.toStringAsFixed(1)} km',
+                      ),
+                      _TraceStat(
+                        icon: Icons.timer_outlined,
+                        label: '${_route!.durationMinutes.round()} min drive',
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TraceStat extends StatelessWidget {
+  const _TraceStat({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.accent.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: AppColors.secondary, size: 18),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.secondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+=== FILE: lib\screens\marketplace\produce_location_picker_screen.dart ===
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:gharvest/services/location_service.dart';
+import 'package:latlong2/latlong.dart';
+
+class ProduceLocationPickerScreen extends StatefulWidget {
+  const ProduceLocationPickerScreen({super.key, this.initialLocation});
+
+  final LatLng? initialLocation;
+
+  @override
+  State<ProduceLocationPickerScreen> createState() =>
+      _ProduceLocationPickerScreenState();
+}
+
+class _ProduceLocationPickerScreenState
+    extends State<ProduceLocationPickerScreen> {
+  static const _ghanaCenter = LatLng(7.9465, -1.0232);
+
+  late final MapController _mapController;
+  LatLng? _location;
+  bool _isLocating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _mapController = MapController();
+    _location = widget.initialLocation;
+  }
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _useCurrentLocation() async {
+    setState(() => _isLocating = true);
+    final location = await LocationService.instance.getCurrentLocation();
+    if (!mounted) return;
+    setState(() {
+      _isLocating = false;
+      _location = location ?? _location;
+    });
+    if (location == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Location unavailable. Tap the map to place the pin.'),
+        ),
+      );
+      return;
+    }
+    _mapController.move(location, 16);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      backgroundColor: colors.surface,
+      appBar: AppBar(
+        title: const Text('Pin produce location'),
+        backgroundColor: colors.primary,
+        foregroundColor: colors.onPrimary,
+      ),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: FlutterMap(
+              mapController: _mapController,
+              options: MapOptions(
+                initialCenter: _location ?? _ghanaCenter,
+                initialZoom: _location == null ? 6 : 15,
+                minZoom: 5,
+                maxZoom: 19,
+                onTap: (_, point) => setState(() => _location = point),
+                interactionOptions: const InteractionOptions(
+                  flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                ),
+              ),
+              children: [
+                TileLayer(
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  userAgentPackageName: 'com.gharvest.app',
+                  errorTileCallback: (_, _, _) {},
+                ),
+                if (_location != null)
+                  MarkerLayer(
+                    markers: [
+                      Marker(
+                        point: _location!,
+                        width: 48,
+                        height: 52,
+                        alignment: Alignment.topCenter,
+                        child: const Icon(
+                          Icons.location_on,
+                          size: 46,
+                          color: Color(0xFFD84D42),
+                        ),
+                      ),
+                    ],
+                  ),
+                RichAttributionWidget(
+                  alignment: AttributionAlignment.bottomRight,
+                  attributions: const [
+                    TextSourceAttribution('© OpenStreetMap contributors'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            top: 16,
+            left: 16,
+            right: 16,
+            child: Card(
+              color: colors.surface,
+              child: const Padding(
+                padding: EdgeInsets.all(14),
+                child: Text(
+                  'Tap the map to place the pin exactly where buyers should collect the produce.',
+                  style: TextStyle(height: 1.4),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: 16,
+            bottom: 190,
+            child: FloatingActionButton.small(
+              heroTag: 'produce-location-gps',
+              backgroundColor: colors.surface,
+              foregroundColor: colors.primary,
+              onPressed: _isLocating ? null : _useCurrentLocation,
+              child: _isLocating
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.my_location),
+            ),
+          ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: SafeArea(
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(22),
+                  ),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black12, blurRadius: 16),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      _location == null
+                          ? 'No precise location selected'
+                          : 'Collection point pinned',
+                      style: TextStyle(
+                        color: colors.onSurface,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (_location != null) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        '${_location!.latitude.toStringAsFixed(6)}, '
+                        '${_location!.longitude.toStringAsFixed(6)}',
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: _location == null
+                          ? null
+                          : () => Navigator.of(context).pop(_location),
+                      icon: const Icon(Icons.check),
+                      label: const Text('Use this collection point'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colors.primary,
+                        foregroundColor: colors.onPrimary,
+                        minimumSize: const Size.fromHeight(50),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

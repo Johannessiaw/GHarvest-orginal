@@ -4,9 +4,6 @@ import sys
 
 os.environ['GHarvest_DB'] = str(Path(__file__).parent / 'test_GHarvest.db')
 os.environ['OPENAI_API_KEY'] = ''
-os.environ['GHANANLP_API_KEY'] = ''
-os.environ['LOCAL_ASR_URL'] = ''
-os.environ['LOCAL_TTS_URL'] = ''
 os.environ['LOCAL_LLM_URL'] = ''
 os.environ['DEMO_MODE'] = 'true'
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -209,7 +206,8 @@ def test_listing_category_and_description_are_shared():
         created = client.post('/api/v1/produce/listings', headers=headers, json={
             'farmer_name': 'Shared Farm', 'crop': 'White maize', 'category': 'cereals',
             'description': 'Dry maize harvested this season.', 'quantity': 12, 'unit': 'bags',
-            'asking_price': 300, 'market': 'Techiman'
+            'asking_price': 300, 'market': 'Techiman',
+            'latitude': 7.5864, 'longitude': -1.9382
         })
         assert created.status_code == 200
         listings = client.get('/api/v1/produce/listings', headers=headers)
@@ -218,6 +216,8 @@ def test_listing_category_and_description_are_shared():
         listing = next(item for item in listings.json()['results'] if item['id'] == created.json()['listing_id'])
         assert listing['category'] == 'cereals'
         assert listing['description'] == 'Dry maize harvested this season.'
+        assert listing['latitude'] == 7.5864
+        assert listing['longitude'] == -1.9382
 
 
 def test_profile_and_composite_kofi_tools():

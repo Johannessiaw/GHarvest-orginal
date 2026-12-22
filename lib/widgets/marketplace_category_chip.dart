@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:gharvest/app_colors.dart';
 
 /// A selectable chip used to filter marketplace items by category.
 class MarketplaceCategoryChip extends StatelessWidget {
@@ -18,6 +17,7 @@ class MarketplaceCategoryChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -29,7 +29,9 @@ class MarketplaceCategoryChip extends StatelessWidget {
               : Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(24),
           border: Border.all(
-            color: selected ? AppColors.primary : AppColors.border,
+            color: selected
+                ? theme.colorScheme.primary
+                : theme.colorScheme.outline,
           ),
         ),
         child: Row(
@@ -41,8 +43,8 @@ class MarketplaceCategoryChip extends StatelessWidget {
               label,
               style: TextStyle(
                 color: selected
-                    ? Colors.white
-                    : Theme.of(context).colorScheme.onSurface,
+                    ? theme.colorScheme.onPrimary
+                    : theme.colorScheme.onSurface,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),

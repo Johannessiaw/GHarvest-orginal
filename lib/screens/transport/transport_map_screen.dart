@@ -5,16 +5,30 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/data_models.dart';
 import 'package:gharvest/services/location_service.dart';
+import 'package:gharvest/services/map_tile_cache.dart';
 import 'package:gharvest/services/routing_service.dart';
 import 'package:gharvest/services/transport_tracking_service.dart';
+import 'package:gharvest/screens/transport/navigation_screen.dart';
 import 'package:gharvest/voice_assistant.dart';
+import 'package:gharvest/widgets/vehicle_visual_marker.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 
 /// A Ghana transport map with live device location and route estimates.
 class TransportMapScreen extends StatefulWidget {
-  const TransportMapScreen({super.key, required this.transportType});
+  const TransportMapScreen({
+    super.key,
+    required this.transportType,
+    this.initialOrigin,
+    this.initialDestination,
+    this.originLabel,
+    this.destinationLabel,
+  });
 
   final GhanaTransportType transportType;
+  final LatLng? initialOrigin;
+  final LatLng? initialDestination;
+  final String? originLabel;
+  final String? destinationLabel;
 
   @override
   State<TransportMapScreen> createState() => _TransportMapScreenState();
@@ -27,6 +41,8 @@ class _TransportMapScreenState extends State<TransportMapScreen>
   late final MapController _mapController;
   late final AnimationController _driverMovementController;
   LatLng? _myLocation;
+  LatLng? _origin;
+  LatLng? _destination;
   RoadRoute? _route;
   List<LiveTransportDriver> _drivers = const [];
   Map<String, LiveTransportDriver> _previousDrivers = const {};
@@ -36,15 +52,22 @@ class _TransportMapScreenState extends State<TransportMapScreen>
   bool _isRefreshingDrivers = false;
   String? _driverError;
   String? _focusedDriverId;
+  bool _selectingOrigin = false;
+  bool _originFollowsGps = true;
   Timer? _driverRefreshTimer;
   bool _driverRefreshInProgress = false;
   StreamSubscription<LatLng>? _locationSubscription;
 
   LatLng get _mapCenter => _myLocation ?? _ghanaCenter;
+  LatLng get _initialMapCenter =>
+      widget.initialOrigin ?? widget.initialDestination ?? _mapCenter;
 
   @override
   void initState() {
     super.initState();
+    _origin = widget.initialOrigin;
+    _destination = widget.initialDestination;
+    _originFollowsGps = widget.initialOrigin == null;
     _mapController = MapController();
     _driverMovementController = AnimationController(
       vsync: this,
@@ -71,16 +94,20 @@ class _TransportMapScreenState extends State<TransportMapScreen>
       _isLoadingLocation = true;
       _route = null;
       _focusedDriverId = null;
+      _originFollowsGps = true;
     });
     final location = await LocationService.instance.getCurrentLocation();
     if (!mounted) return;
     setState(() {
       _myLocation = location ?? _myLocation;
+      if (location != null && _originFollowsGps) _origin = location;
       _isLoadingLocation = false;
       _hasLiveLocation = location != null;
     });
     if (location != null) {
       if (_focusedDriverId == null) _mapController.move(location, 15);
+      _refreshRoute();
+      _refreshNearbyDrivers();
     } else {
       _showMessage('Could not get your location. Check GPS permissions.');
     }
@@ -92,10 +119,13 @@ class _TransportMapScreenState extends State<TransportMapScreen>
     if (lastKnown != null && _myLocation == null) {
       setState(() {
         _myLocation = lastKnown;
+        if (_originFollowsGps) _origin = lastKnown;
         _isLoadingLocation = false;
         _hasLiveLocation = false;
       });
-      _mapController.move(lastKnown, 15);
+      _mapController.move(widget.initialDestination ?? lastKnown, 15);
+      _refreshRoute();
+      _refreshNearbyDrivers();
     }
     await _locationSubscription?.cancel();
     _locationSubscription = LocationService.instance
@@ -105,11 +135,16 @@ class _TransportMapScreenState extends State<TransportMapScreen>
             if (!mounted) return;
             setState(() {
               _myLocation = location;
+              if (_originFollowsGps) _origin = location;
               _isLoadingLocation = false;
               _hasLiveLocation = true;
-              _route = null;
             });
-            _mapController.move(location, 15);
+            if (_focusedDriverId == null &&
+                _destination == null &&
+                widget.initialDestination == null) {
+              _mapController.move(location, 15);
+            }
+            _refreshRoute();
             _refreshNearbyDrivers();
           },
           onError: (Object error) {
@@ -122,12 +157,24 @@ class _TransportMapScreenState extends State<TransportMapScreen>
         );
   }
 
-  Future<void> _fetchRoute(LatLng destination) async {
-    final origin = _myLocation;
-    if (origin == null) {
-      _showMessage('Allow location access to preview a route.');
-      return;
-    }
+  void _onMapTap(LatLng point) {
+    setState(() {
+      if (_selectingOrigin) {
+        _origin = point;
+        _originFollowsGps = false;
+      } else {
+        _destination = point;
+      }
+      _route = null;
+      _focusedDriverId = null;
+    });
+    if (_origin != null && _destination != null) _refreshRoute();
+  }
+
+  Future<void> _refreshRoute() async {
+    final origin = _origin;
+    final destination = _destination;
+    if (origin == null || destination == null) return;
     setState(() {
       _isLoadingRoute = true;
       _route = null;
@@ -137,7 +184,6 @@ class _TransportMapScreenState extends State<TransportMapScreen>
       origin,
       destination,
     );
-
     if (!mounted) return;
 
     final selectedRoute =
@@ -157,6 +203,42 @@ class _TransportMapScreenState extends State<TransportMapScreen>
         'This is a straight-line distance estimate, not a road route.',
       );
     }
+  }
+
+  void _useCurrentLocationAsOrigin() {
+    if (_myLocation == null) {
+      _showMessage('Allow location access to set your starting point.');
+      return;
+    }
+
+    setState(() {
+      _origin = _myLocation;
+      _originFollowsGps = true;
+      _selectingOrigin = false;
+    });
+    _refreshRoute();
+  }
+
+  void _openNavigation() {
+    final route = _route;
+    final origin = _origin;
+    final destination = _destination;
+    if (route == null ||
+        route.isEstimated ||
+        origin == null ||
+        destination == null) {
+      _showMessage('A real road route is required for navigation.');
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => NavigationScreen(
+          origin: origin,
+          destination: destination,
+          route: route,
+        ),
+      ),
+    );
   }
 
   void _showMessage(String message) {
@@ -186,7 +268,7 @@ class _TransportMapScreenState extends State<TransportMapScreen>
   }
 
   Future<void> _refreshNearbyDrivers() async {
-    final location = _myLocation;
+    final location = _origin ?? _myLocation;
     if (location == null || _driverRefreshInProgress) return;
     _driverRefreshInProgress = true;
     if (!_isRefreshingDrivers && mounted) {
@@ -230,20 +312,21 @@ class _TransportMapScreenState extends State<TransportMapScreen>
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final safeTop = MediaQuery.paddingOf(context).top;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: theme.scaffoldBackgroundColor,
       body: Stack(
         children: [
           Positioned.fill(
             child: FlutterMap(
               mapController: _mapController,
               options: MapOptions(
-                initialCenter: _mapCenter,
+                initialCenter: _initialMapCenter,
                 initialZoom: 14,
                 minZoom: 5,
                 maxZoom: 18,
-                onTap: (_, point) => _fetchRoute(point),
+                onTap: (_, point) => _onMapTap(point),
                 interactionOptions: const InteractionOptions(
                   flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
                 ),
@@ -252,6 +335,7 @@ class _TransportMapScreenState extends State<TransportMapScreen>
                 TileLayer(
                   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.gharvest.app',
+                  tileProvider: MapTileCache.instance.provider,
                   errorTileCallback: (_, _, _) {},
                 ),
                 if (_route != null)
@@ -287,7 +371,7 @@ class _TransportMapScreenState extends State<TransportMapScreen>
           ),
           Positioned(
             right: 16,
-            bottom: _route == null ? 304 : 350,
+            bottom: _route == null ? 360 : 410,
             child: _buildMapControls(),
           ),
           Positioned(left: 16, right: 16, bottom: 12, child: _buildRideCard()),
@@ -328,7 +412,7 @@ class _TransportMapScreenState extends State<TransportMapScreen>
 
   List<Marker> _buildMapMarkers() {
     final markers = <Marker>[];
-    if (_myLocation != null) {
+    if (_myLocation != null && _origin != _myLocation) {
       markers.add(
         Marker(
           width: 44,
@@ -339,23 +423,41 @@ class _TransportMapScreenState extends State<TransportMapScreen>
       );
     }
 
-    if (_route != null && _route!.points.length > 1) {
+    if (_origin != null) {
       markers.add(
         Marker(
-          width: 40,
-          height: 48,
-          point: _route!.points.last,
+          width: 42,
+          height: 50,
+          point: _origin!,
           alignment: Alignment.topCenter,
-          child: const Icon(
-            Icons.location_on,
+          child: const _RoutePointMarker(
+            icon: Icons.trip_origin,
+            color: Color(0xFF2E9D68),
+            label: 'FROM',
+          ),
+        ),
+      );
+    }
+
+    if (_destination != null) {
+      markers.add(
+        Marker(
+          width: 42,
+          height: 50,
+          point: _destination!,
+          alignment: Alignment.topCenter,
+          child: const _RoutePointMarker(
+            icon: Icons.location_on,
             color: Color(0xFFE45D4D),
-            size: 42,
+            label: 'TO',
           ),
         ),
       );
     }
 
     for (final driver in _drivers) {
+      final isSelected = _focusedDriverId == driver.id;
+      final zoom = _mapController.camera.zoom;
       final previous = _previousDrivers[driver.id]?.location;
       final point = previous == null
           ? driver.location
@@ -369,11 +471,13 @@ class _TransportMapScreenState extends State<TransportMapScreen>
             );
       markers.add(
         Marker(
-          width: 56,
-          height: 56,
+          width: zoom >= 16 && isSelected ? 96 : 56,
+          height: zoom >= 16 && isSelected ? 96 : 56,
           point: point,
-          child: _LiveVehicleMarker(
-            icon: _iconForVehicleType(driver.vehicleType),
+          child: VehicleVisualMarker(
+            vehicleType: driver.vehicleType,
+            zoom: zoom,
+            selected: isSelected,
             onTap: () => _showDriverUpdate(driver),
           ),
         ),
@@ -381,16 +485,6 @@ class _TransportMapScreenState extends State<TransportMapScreen>
     }
     return markers;
   }
-
-  IconData _iconForVehicleType(String type) => switch (type) {
-    'okada' => Icons.two_wheeler,
-    'trotro' || 'mini_van' => Icons.directions_bus,
-    'pickup' || 'cargo' => Icons.local_shipping,
-    'bicycle' => Icons.directions_bike,
-    'boat' => Icons.directions_boat,
-    'taxi' => Icons.local_taxi,
-    _ => Icons.electric_moped,
-  };
 
   void _showDriverUpdate(LiveTransportDriver driver) {
     final age = DateTime.now().difference(driver.updatedAt).inSeconds;
@@ -409,6 +503,7 @@ class _TransportMapScreenState extends State<TransportMapScreen>
   }
 
   Widget _buildTopPanel() {
+    final theme = Theme.of(context);
     return Column(
       children: [
         Row(
@@ -448,8 +543,8 @@ class _TransportMapScreenState extends State<TransportMapScreen>
                             : _myLocation != null
                             ? 'Saved location'
                             : 'Ghana · tap map to explore',
-                        style: const TextStyle(
-                          color: AppColors.text,
+                        style: TextStyle(
+                          color: theme.colorScheme.onSurface,
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
@@ -469,35 +564,8 @@ class _TransportMapScreenState extends State<TransportMapScreen>
             ),
           ],
         ),
-        if (_route == null) ...[
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: _panelDecoration(),
-            child: Row(
-              children: [
-                const Icon(Icons.place_outlined, color: AppColors.accent),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    _myLocation == null
-                        ? 'Allow location, then tap a destination'
-                        : 'Tap the map to choose your destination',
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-                const Icon(
-                  Icons.touch_app_outlined,
-                  size: 19,
-                  color: AppColors.muted,
-                ),
-              ],
-            ),
-          ),
-        ],
+        const SizedBox(height: 10),
+        _buildRouteFields(),
         const SizedBox(height: 10),
         Align(
           alignment: Alignment.centerLeft,
@@ -505,8 +573,8 @@ class _TransportMapScreenState extends State<TransportMapScreen>
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
             decoration: BoxDecoration(
               color: _driverError != null
-                  ? const Color(0xFFFFF0EE)
-                  : const Color(0xFFEAF5EF),
+                  ? theme.colorScheme.errorContainer
+                  : theme.colorScheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(20),
             ),
             child: Row(
@@ -520,7 +588,7 @@ class _TransportMapScreenState extends State<TransportMapScreen>
                       : Icons.directions_car_outlined,
                   size: 14,
                   color: _driverError != null
-                      ? const Color(0xFF9D3B34)
+                      ? theme.colorScheme.onErrorContainer
                       : AppColors.primary,
                 ),
                 const SizedBox(width: 6),
@@ -539,8 +607,8 @@ class _TransportMapScreenState extends State<TransportMapScreen>
                   style: TextStyle(
                     fontSize: 11,
                     color: _driverError != null
-                        ? const Color(0xFF9D3B34)
-                        : AppColors.secondary,
+                        ? theme.colorScheme.error
+                        : theme.colorScheme.onSurface,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -550,6 +618,103 @@ class _TransportMapScreenState extends State<TransportMapScreen>
         ),
       ],
     );
+  }
+
+  Widget _buildRouteFields() {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: _panelDecoration(),
+      child: Column(
+        children: [
+          _RouteLocationButton(
+            icon: Icons.trip_origin,
+            tint: const Color(0xFF2E9D68),
+            label: 'FROM',
+            value: _originFollowsGps && _origin != null
+                ? 'Current location'
+                : _pointLabel(
+                    _origin,
+                    widget.originLabel,
+                    widget.initialOrigin,
+                    'Choose start point',
+                  ),
+            selected: _selectingOrigin,
+            onTap: () => setState(() {
+              _selectingOrigin = true;
+              _focusedDriverId = null;
+            }),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 14),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                height: 12,
+                width: 1,
+                color: theme.colorScheme.outlineVariant,
+              ),
+            ),
+          ),
+          _RouteLocationButton(
+            icon: Icons.location_on,
+            tint: const Color(0xFFE45D4D),
+            label: 'TO',
+            value: _pointLabel(
+              _destination,
+              widget.destinationLabel,
+              widget.initialDestination,
+              'Choose destination',
+            ),
+            selected: !_selectingOrigin,
+            onTap: () => setState(() {
+              _selectingOrigin = false;
+              _focusedDriverId = null;
+            }),
+          ),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              Icon(
+                Icons.touch_app_outlined,
+                size: 15,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Tap FROM or TO, then tap the map to place its pin.',
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: _myLocation == null
+                    ? _loadCurrentLocation
+                    : _useCurrentLocationAsOrigin,
+                child: const Text('Use GPS'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _pointLabel(
+    LatLng? point,
+    String? initialLabel,
+    LatLng? initialPoint,
+    String emptyLabel,
+  ) {
+    if (point == null) return emptyLabel;
+    if (initialLabel != null && point == initialPoint) {
+      return initialLabel;
+    }
+    return '${point.latitude.toStringAsFixed(5)}, '
+        '${point.longitude.toStringAsFixed(5)}';
   }
 
   Widget _buildMapControls() {
@@ -568,7 +733,7 @@ class _TransportMapScreenState extends State<TransportMapScreen>
         _MapIconButton(
           icon: Icons.add,
           onPressed: () => _mapController.move(
-            _mapCenter,
+            _origin ?? _destination ?? _mapCenter,
             (_mapController.camera.zoom + 1).clamp(5.0, 18.0),
           ),
         ),
@@ -576,7 +741,7 @@ class _TransportMapScreenState extends State<TransportMapScreen>
         _MapIconButton(
           icon: Icons.remove,
           onPressed: () => _mapController.move(
-            _mapCenter,
+            _origin ?? _destination ?? _mapCenter,
             (_mapController.camera.zoom - 1).clamp(5.0, 18.0),
           ),
         ),
@@ -585,6 +750,7 @@ class _TransportMapScreenState extends State<TransportMapScreen>
   }
 
   Widget _buildRideCard() {
+    final theme = Theme.of(context);
     final route = _route;
     final fare = route == null
         ? null
@@ -593,7 +759,7 @@ class _TransportMapScreenState extends State<TransportMapScreen>
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
@@ -640,8 +806,8 @@ class _TransportMapScreenState extends State<TransportMapScreen>
                   children: [
                     Text(
                       widget.transportType.name,
-                      style: const TextStyle(
-                        color: AppColors.text,
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurface,
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
                       ),
@@ -649,8 +815,8 @@ class _TransportMapScreenState extends State<TransportMapScreen>
                     const SizedBox(height: 3),
                     Text(
                       '${widget.transportType.capacity} capacity · ${widget.transportType.avgSpeedKmh.round()} km/h avg.',
-                      style: const TextStyle(
-                        color: AppColors.muted,
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurfaceVariant,
                         fontSize: 12,
                       ),
                     ),
@@ -661,10 +827,10 @@ class _TransportMapScreenState extends State<TransportMapScreen>
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    const Text(
+                    Text(
                       'EST. FARE',
                       style: TextStyle(
-                        color: AppColors.muted,
+                        color: theme.colorScheme.onSurfaceVariant,
                         fontSize: 9,
                         fontWeight: FontWeight.w700,
                         letterSpacing: .7,
@@ -696,22 +862,22 @@ class _TransportMapScreenState extends State<TransportMapScreen>
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: const Color(0xFFF4F7F4),
+                color: theme.colorScheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(14),
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.route_outlined,
                     size: 18,
-                    color: AppColors.primary,
+                    color: theme.colorScheme.primary,
                   ),
                   const SizedBox(width: 7),
                   Expanded(
                     child: Text(
                       '${route.distanceKm.toStringAsFixed(1)} km · ${route.durationMinutes.round()} min${route.isEstimated ? ' direct estimate' : ''}',
-                      style: const TextStyle(
-                        color: AppColors.text,
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurface,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
@@ -731,16 +897,19 @@ class _TransportMapScreenState extends State<TransportMapScreen>
               route.isEstimated
                   ? 'Straight-line estimate only; not a drivable route.'
                   : 'Travel time and fare are estimates.',
-              style: const TextStyle(color: AppColors.muted, fontSize: 11),
+              style: TextStyle(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontSize: 11,
+              ),
             ),
           ] else ...[
             const SizedBox(height: 10),
             Text(
-              _myLocation == null
-                  ? 'Allow GPS to preview a route and estimated fare.'
-                  : 'Choose a destination on the map to see your route and fare.',
-              style: const TextStyle(
-                color: AppColors.muted,
+              _origin == null || _destination == null
+                  ? 'Set both map pins to preview your route and estimated fare.'
+                  : 'Calculating your road route and fare estimate.',
+              style: TextStyle(
+                color: theme.colorScheme.onSurfaceVariant,
                 fontSize: 12,
                 height: 1.35,
               ),
@@ -752,24 +921,40 @@ class _TransportMapScreenState extends State<TransportMapScreen>
               _driverError!,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Color(0xFF9D3B34), fontSize: 11),
+              style: TextStyle(color: theme.colorScheme.error, fontSize: 11),
             ),
           ] else if (_myLocation != null &&
               !_isRefreshingDrivers &&
               _drivers.isEmpty) ...[
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'No approved drivers are currently sharing a fresh location nearby.',
-              style: TextStyle(color: AppColors.muted, fontSize: 11),
+              style: TextStyle(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontSize: 11,
+              ),
             ),
           ],
           const SizedBox(height: 14),
+          if (route != null && !route.isEstimated)
+            FilledButton.icon(
+              onPressed: _openNavigation,
+              icon: const Icon(Icons.navigation_outlined),
+              label: const Text('Start full-screen navigation'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+                backgroundColor: theme.colorScheme.secondary,
+                foregroundColor: theme.colorScheme.onSecondary,
+              ),
+            ),
+          if (route != null && !route.isEstimated) const SizedBox(height: 8),
           FilledButton(
             onPressed: route == null ? null : _showBookingNotice,
             style: FilledButton.styleFrom(
               backgroundColor: AppColors.primary,
-              disabledBackgroundColor: const Color(0xFFB7C7BE),
-              foregroundColor: Colors.white,
+              disabledBackgroundColor:
+                  theme.colorScheme.surfaceContainerHighest,
+              foregroundColor: theme.colorScheme.onPrimary,
               minimumSize: const Size.fromHeight(50),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(15),
@@ -780,10 +965,13 @@ class _TransportMapScreenState extends State<TransportMapScreen>
             ),
           ),
           const SizedBox(height: 7),
-          const Text(
+          Text(
             'Nearby GPS tracking is live · Ride requests and booking are not connected',
             textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.muted, fontSize: 10),
+            style: TextStyle(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontSize: 10,
+            ),
           ),
         ],
       ),
@@ -791,7 +979,7 @@ class _TransportMapScreenState extends State<TransportMapScreen>
   }
 
   BoxDecoration _panelDecoration() => BoxDecoration(
-    color: Colors.white,
+    color: Theme.of(context).colorScheme.surface,
     borderRadius: BorderRadius.circular(17),
     boxShadow: [
       BoxShadow(
@@ -816,19 +1004,127 @@ class _MapIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Material(
-      color: Colors.white,
+      color: theme.colorScheme.surface,
       elevation: 3,
       shadowColor: const Color(0xFF14251C).withValues(alpha: .18),
       shape: const CircleBorder(),
       child: IconButton(
         onPressed: onPressed,
-        icon: Icon(icon, color: AppColors.primary, size: 21),
+        icon: Icon(icon, color: theme.colorScheme.primary, size: 21),
         constraints: const BoxConstraints.tightFor(width: 46, height: 46),
         tooltip: tooltip,
       ),
     );
   }
+}
+
+class _RouteLocationButton extends StatelessWidget {
+  const _RouteLocationButton({
+    required this.icon,
+    required this.tint,
+    required this.label,
+    required this.value,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color tint;
+  final String label;
+  final String value;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: selected
+          ? theme.colorScheme.primary.withValues(alpha: .08)
+          : Colors.transparent,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: tint),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 34,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: .5,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurface,
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+              if (selected)
+                Icon(
+                  Icons.touch_app_outlined,
+                  size: 16,
+                  color: theme.colorScheme.primary,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RoutePointMarker extends StatelessWidget {
+  const _RoutePointMarker({
+    required this.icon,
+    required this.color,
+    required this.label,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, color: color, size: 32),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontSize: 8,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 class _CurrentLocationMarker extends StatelessWidget {
@@ -851,55 +1147,6 @@ class _CurrentLocationMarker extends StatelessWidget {
             border: Border.all(color: Colors.white, width: 3),
             boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 5)],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LiveVehicleMarker extends StatelessWidget {
-  const _LiveVehicleMarker({required this.icon, required this.onTap});
-
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: 'Live driver location',
-      child: GestureDetector(
-        onTap: onTap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFF2E9D68), width: 2),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Colors.black26,
-                    blurRadius: 7,
-                    offset: Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Icon(icon, color: AppColors.primary, size: 21),
-            ),
-            const Text(
-              'LIVE',
-              style: TextStyle(
-                color: Color(0xFF187449),
-                fontSize: 8,
-                fontWeight: FontWeight.w800,
-                letterSpacing: .5,
-                shadows: [Shadow(color: Colors.white, blurRadius: 4)],
-              ),
-            ),
-          ],
         ),
       ),
     );

@@ -10,9 +10,8 @@ import 'package:gharvest/auth_service.dart';
 import 'package:gharvest/signin_screen.dart';
 import 'package:gharvest/notification_screen.dart';
 import 'package:gharvest/marketplace_screen.dart';
+import 'package:gharvest/screens/transport/map_explorer_screen.dart';
 import 'package:gharvest/screens/transport/transport_type_screen.dart';
-import 'package:gharvest/screens/transport/register_transport_screen.dart';
-import 'package:gharvest/widgets/map_landing_background.dart';
 import 'package:gharvest/widgets/comment_button.dart';
 import 'package:gharvest/widgets/reaction_button.dart';
 import 'package:gharvest/screens/activity/settings_screen.dart';
@@ -172,11 +171,14 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
       ),
       body: Column(
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(
               'Messages are saved on this device only and are not delivered to this contact.',
-              style: TextStyle(fontSize: 12, color: AppColors.muted),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
           Expanded(
@@ -1509,12 +1511,14 @@ class _WeatherCard extends StatelessWidget {
                 child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
               )
             else if (weather == null)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
                 child: Center(
                   child: Text(
                     'Could not load weather. Tap refresh to try again.',
-                    style: TextStyle(color: AppColors.muted),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                 ),
@@ -1529,6 +1533,7 @@ class _WeatherCard extends StatelessWidget {
 
   Widget _buildWeatherContent(BuildContext context, WeatherSummary w) {
     final chance = (w.rainChanceToday * 100).round();
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1549,7 +1554,7 @@ class _WeatherCard extends StatelessWidget {
                 ),
                 Text(
                   '${w.locationName} · ${w.description}',
-                  style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                  style: TextStyle(color: muted, fontSize: 13),
                 ),
               ],
             ),
@@ -1617,10 +1622,7 @@ class _WeatherCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       _shortTime(h.time),
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 11,
-                      ),
+                      style: TextStyle(color: muted, fontSize: 11),
                     ),
                   ],
                 ),
@@ -1633,7 +1635,7 @@ class _WeatherCard extends StatelessWidget {
           children: [
             Text(
               'Humidity ${w.humidity}% · Wind ${w.windSpeedKmh.round()} km/h',
-              style: const TextStyle(color: AppColors.muted, fontSize: 12),
+              style: TextStyle(color: muted, fontSize: 12),
             ),
             const Spacer(),
             CommentButton(title: 'Weather comments', comments: comments),
@@ -1733,8 +1735,10 @@ class _CropsBarChartCard extends StatelessWidget {
                         ),
                         Text(
                           '$value%',
-                          style: const TextStyle(
-                            color: AppColors.muted,
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                             fontSize: 12,
                           ),
                         ),
@@ -1769,9 +1773,12 @@ class _CropsBarChartCard extends StatelessWidget {
                 ),
               );
             }),
-            const Text(
+            Text(
               'Trending in Accra and Kumasi markets',
-              style: TextStyle(color: AppColors.muted, fontSize: 13),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
             ),
           ],
         ),
@@ -1876,9 +1883,12 @@ class _RidersCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Tap a vehicle to find nearby riders on the map',
-              style: TextStyle(color: AppColors.muted, fontSize: 13),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
             ),
           ],
         ),
@@ -1934,7 +1944,10 @@ class _VehiclePhoto extends StatelessWidget {
           ),
           Text(
             '$count near',
-            style: const TextStyle(color: AppColors.muted, fontSize: 10),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 10,
+            ),
           ),
         ],
       ),
@@ -3344,144 +3357,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 14,
             vertical: 14,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ═══════════════════════════════════════════════════════════════════
-//  MAP EXPLORER — with real imagery, animated transport, mute & direct
-// ═══════════════════════════════════════════════════════════════════
-
-class MapExplorerScreen extends StatelessWidget {
-  const MapExplorerScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return MapLandingBackground(
-      child: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 20),
-            Text(
-              'Transportation mode',
-              style: TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.bold,
-                color: colors.onSurface,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Choose a transport type for live routing across Ghana.',
-              style: TextStyle(color: colors.onSurfaceVariant, fontSize: 16),
-            ),
-            const SizedBox(height: 32),
-            _OptionCard(
-              title: 'Seek transportation',
-              subtitle:
-                  'Browse all Ghana transport types — Aboboya, Okada, Tro-tro, Taxi, Pickup, Cargo & more.',
-              icon: Icons.directions_bus,
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const TransportTypeScreen(),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-            _OptionCard(
-              title: 'Register transport',
-              subtitle:
-                  'Add your vehicle or transport service with live plate & photo capture.',
-              icon: Icons.local_shipping,
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const RegisterTransportScreen(),
-                  ),
-                );
-              },
-            ),
-            const Spacer(),
-            Center(
-              child: Text(
-                'Live location tracking · Road-based routing · Twi voice navigation',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12),
-              ),
-            ),
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _OptionCard extends StatelessWidget {
-  const _OptionCard({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = context.watch<ThemeController>().isDark;
-    return Material(
-      color: isDark
-          ? AppColors.darkSurface.withValues(alpha: 0.9)
-          : Colors.white.withValues(alpha: 0.92),
-      borderRadius: BorderRadius.circular(18),
-      elevation: 2,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(18.0),
-          child: Row(
-            children: [
-              CircleAvatar(
-                backgroundColor: AppColors.primary.withValues(alpha: 0.15),
-                child: Icon(icon, color: AppColors.primary),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: isDark ? AppColors.darkMuted : Colors.black54,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right, color: Colors.black26),
-            ],
           ),
         ),
       ),

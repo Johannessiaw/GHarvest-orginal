@@ -1,0 +1,5915 @@
+=== MAIN_SHELL.DART ===
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:gharvest/app_colors.dart';
+import 'package:gharvest/auth_service.dart';
+import 'package:gharvest/signin_screen.dart';
+import 'package:gharvest/notification_screen.dart';
+import 'package:gharvest/marketplace_screen.dart';
+import 'package:gharvest/screens/transport/map_explorer_screen.dart';
+import 'package:gharvest/screens/transport/transport_type_screen.dart';
+import 'package:gharvest/widgets/comment_button.dart';
+import 'package:gharvest/widgets/reaction_button.dart';
+import 'package:gharvest/screens/activity/settings_screen.dart';
+import 'package:gharvest/screens/profile/verification_flow_screen.dart';
+import 'package:gharvest/models/community_models.dart';
+import 'package:gharvest/models/verification_models.dart';
+import 'package:gharvest/services/weather_service.dart';
+import 'package:gharvest/services/staff_operations_service.dart';
+import 'package:gharvest/state/marketplace_controller.dart';
+import 'package:gharvest/state/theme_controller.dart';
+import 'package:gharvest/voice_assistant_screen.dart';
+import 'package:image_picker/image_picker.dart';
+
+// ═══════════════════════════════════════════════════════════════════
+//  Main Shell — top-level navigation with 5 tabs
+// ═══════════════════════════════════════════════════════════════════
+
+class MainShellScreen extends StatefulWidget {
+  const MainShellScreen({super.key, this.isGuest = false});
+
+  final bool isGuest;
+
+  @override
+  State<MainShellScreen> createState() => _MainShellScreenState();
+}
+
+class ConversationChatScreen extends StatefulWidget {
+  const ConversationChatScreen({
+    super.key,
+    required this.contactName,
+    required this.subtitle,
+  });
+
+  final String contactName;
+  final String subtitle;
+
+  @override
+  State<ConversationChatScreen> createState() => _ConversationChatScreenState();
+}
+
+class _ConversationChatScreenState extends State<ConversationChatScreen> {
+  final _controller = TextEditingController();
+  final _messages = <({String text, bool mine})>[];
+
+  String get _storageKey =>
+      'gharvest_chat_${widget.contactName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMessages();
+  }
+
+  Future<void> _loadMessages() async {
+    final prefs = await SharedPreferences.getInstance();
+    final stored = prefs.getStringList(_storageKey);
+    if (!mounted) return;
+    setState(() {
+      _messages
+        ..clear()
+        ..addAll(
+          (stored ?? const <String>[]).map((entry) {
+            final mine = entry.startsWith('mine:');
+            return (text: entry.substring(entry.indexOf(':') + 1), mine: mine);
+          }),
+        );
+    });
+  }
+
+  Future<void> _saveMessages() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      _storageKey,
+      _messages
+          .map(
+            (message) => '${message.mine ? 'mine' : 'theirs'}:${message.text}',
+          )
+          .toList(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final text = _controller.text.trim();
+    if (text.isEmpty) return;
+    setState(() {
+      _messages.add((text: text, mine: true));
+      _controller.clear();
+    });
+    _saveMessages();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: colors.primaryContainer,
+              child: Text(widget.contactName.substring(0, 1)),
+            ),
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.contactName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  widget.subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: Colors.white70),
+                ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Voice call',
+            icon: const Icon(Icons.call),
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Calling is unavailable until a verified contact number is connected.',
+                  ),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Video call',
+            icon: const Icon(Icons.videocam_outlined),
+            onPressed: () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Video calling is not configured in this app yet.',
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              'Messages are saved on this device only and are not delivered to this contact.',
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: _messages.length,
+              itemBuilder: (context, index) {
+                final message = _messages[index];
+                return Align(
+                  alignment: message.mine
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    constraints: const BoxConstraints(maxWidth: 300),
+                    decoration: BoxDecoration(
+                      color: message.mine
+                          ? colors.primaryContainer
+                          : colors.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(message.text),
+                  ),
+                );
+              },
+            ),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => _send(),
+                      decoration: const InputDecoration(
+                        hintText: 'Write a message',
+                        prefixIcon: Icon(Icons.attach_file),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(24)),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: _send,
+                    icon: const Icon(Icons.send),
+                    tooltip: 'Send message',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MainShellScreenState extends State<MainShellScreen> {
+  int _selectedIndex = 0;
+
+  static const List<String> _titles = [
+    'Home',
+    'Profile',
+    'Market',
+    'Map',
+    'Activity',
+  ];
+
+  late final List<Widget> _pages;
+
+  @override
+  void initState() {
+    super.initState();
+    _pages = [
+      HomeDashboardScreen(
+        onNavigate: _onTabSelected,
+        onShowNotifications: _openNotifications,
+      ),
+      const ProfileScreen(),
+      const MarketplaceScreen(),
+      const MapExplorerScreen(),
+      const SettingsHubScreen(),
+    ];
+  }
+
+  void _onTabSelected(int index) {
+    setState(() => _selectedIndex = index);
+  }
+
+  void _openNotifications() {
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const NotificationScreen()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.watch<ThemeController>().isDark;
+    return Scaffold(
+      appBar: _selectedIndex == 0 || _selectedIndex == 2
+          ? null // Market tab has its own appbar
+          : AppBar(
+              leading: _selectedIndex == 3
+                  ? IconButton(
+                      icon: const Icon(Icons.arrow_back),
+                      tooltip: 'Back to Home',
+                      onPressed: () => _onTabSelected(0),
+                    )
+                  : null,
+              title: Text(_titles[_selectedIndex]),
+              backgroundColor: AppColors.primary,
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.notifications_none),
+                  onPressed: _openNotifications,
+                  tooltip: 'Show notifications',
+                ),
+              ],
+            ),
+      body: IndexedStack(index: _selectedIndex, children: _pages),
+      bottomNavigationBar: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: NavigationBar(
+            selectedIndex: _selectedIndex,
+            onDestinationSelected: _onTabSelected,
+            backgroundColor: isDark
+                ? AppColors.darkSurface.withValues(alpha: 0.9)
+                : Colors.white.withValues(alpha: 0.9),
+            surfaceTintColor: Colors.transparent,
+            shadowColor: Colors.black.withValues(alpha: 0.08),
+            elevation: 1,
+            indicatorColor: AppColors.primary.withValues(alpha: 0.14),
+            height: 72,
+            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.home_outlined),
+                selectedIcon: Icon(Icons.home),
+                label: 'Home',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.person_outline),
+                selectedIcon: Icon(Icons.person),
+                label: 'Profile',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.storefront_outlined),
+                selectedIcon: Icon(Icons.storefront),
+                label: 'Market',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.map_outlined),
+                selectedIcon: Icon(Icons.map),
+                label: 'Map',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.insights_outlined),
+                selectedIcon: Icon(Icons.insights),
+                label: 'Activity',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  HOME DASHBOARD
+// ═══════════════════════════════════════════════════════════════════
+
+class HomeDashboardScreen extends StatefulWidget {
+  const HomeDashboardScreen({
+    super.key,
+    this.onNavigate,
+    this.onShowNotifications,
+  });
+
+  final ValueChanged<int>? onNavigate;
+  final VoidCallback? onShowNotifications;
+
+  @override
+  State<HomeDashboardScreen> createState() => _HomeDashboardScreenState();
+}
+
+class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
+  @override
+  Widget build(BuildContext context) {
+    return _GeoHarvestHomeDesign(
+      onNavigate: widget.onNavigate,
+      onShowNotifications: widget.onShowNotifications,
+    );
+  }
+}
+
+class _GeoHarvestHomeDesign extends StatefulWidget {
+  const _GeoHarvestHomeDesign({this.onNavigate, this.onShowNotifications});
+
+  final ValueChanged<int>? onNavigate;
+  final VoidCallback? onShowNotifications;
+
+  @override
+  State<_GeoHarvestHomeDesign> createState() => _GeoHarvestHomeDesignState();
+}
+
+class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
+  bool _isDark = false;
+
+  Color get _background =>
+      _isDark ? AppColors.darkBackground : AppColors.background;
+  Color get _card => _isDark ? AppColors.darkSurface : Colors.white;
+  Color get _cardSecondary =>
+      _isDark ? const Color(0xFF213429) : AppColors.background;
+  Color get _text => _isDark ? AppColors.darkText : AppColors.text;
+  Color get _muted => _isDark ? AppColors.darkMuted : AppColors.muted;
+  Color get _primary => _isDark ? AppColors.darkPrimary : AppColors.primary;
+  Color get _accent => _isDark ? AppColors.darkAccent : AppColors.accent;
+
+  final List<CommunityPost> _posts = [
+    CommunityPost(
+      id: 'sample-pepper',
+      author: 'Ama K.',
+      text: 'My pepper harvest is almost ready!',
+      imageUrl:
+          'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=500',
+      time: DateTime(2026, 9, 17, 9),
+      reactions: {'👍': 20},
+      views: 128,
+    ),
+    CommunityPost(
+      id: 'sample-tomato',
+      author: "Kwesi's Farm",
+      text: "Check out Kwesi's tomato farm update!",
+      imageUrl:
+          'https://images.unsplash.com/photo-1551754655-cd27e38d2076?w=500',
+      time: DateTime(2026, 9, 15),
+      reactions: {'❤️': 18},
+      views: 96,
+    ),
+  ];
+  List<StaffContentEntry> _staffTrending = const [];
+  List<StaffContentEntry> _staffOutbreaks = const [];
+
+  ValueChanged<int>? get onNavigate => widget.onNavigate;
+  VoidCallback? get onShowNotifications => widget.onShowNotifications;
+
+  @override
+  void initState() {
+    super.initState();
+    _sortPosts();
+    _loadStaffContent();
+  }
+
+  Future<void> _loadStaffContent() async {
+    final service = StaffOperationsService.instance;
+    final trending = await service.loadContent(type: 'trending');
+    final outbreaks = await service.loadContent(type: 'outbreak');
+    final storedPosts = await service.loadCommunityPosts();
+    if (!mounted) return;
+    setState(() {
+      _staffTrending = trending;
+      _staffOutbreaks = outbreaks;
+      for (final post in storedPosts.reversed) {
+        _posts.removeWhere((existing) => existing.id == post.id);
+        _posts.insert(0, post);
+      }
+      _sortPosts();
+    });
+  }
+
+  void _sortPosts() {
+    _posts.sort((a, b) {
+      final reactionComparison = _reactionTotal(b).compareTo(_reactionTotal(a));
+      return reactionComparison != 0
+          ? reactionComparison
+          : b.time.compareTo(a.time);
+    });
+  }
+
+  int _reactionTotal(CommunityPost post) =>
+      post.reactions.values.fold(0, (sum, value) => sum + value);
+
+  @override
+  Widget build(BuildContext context) {
+    _isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      color: _background,
+      child: SafeArea(
+        child: Stack(
+          children: [
+            SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildHeader(context),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Welcome, Johannes',
+                    style: TextStyle(
+                      color: _text,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Your farm, markets, and logistics - all in one place.',
+                    style: TextStyle(color: _muted, fontSize: 12),
+                  ),
+                  const SizedBox(height: 16),
+                  _buildKofiCard(context),
+                  const SizedBox(height: 20),
+                  _buildQuickActions(),
+                  const SizedBox(height: 22),
+                  _buildTrendingProduce(),
+                  const SizedBox(height: 22),
+                  _buildDiseaseOutbreaks(),
+                  const SizedBox(height: 22),
+                  _buildReels(),
+                  const SizedBox(height: 22),
+                  _buildCommunityFeed(),
+                ],
+              ),
+            ),
+            Positioned(
+              bottom: 20,
+              right: 16,
+              child: FloatingActionButton(
+                heroTag: 'home_post',
+                backgroundColor: _primary,
+                foregroundColor: _background,
+                onPressed: () => _openPostStatusModal(context),
+                child: const Icon(Icons.camera_alt),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.18),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.asset(
+              'assets/images/gharvestLogo.jpg',
+              fit: BoxFit.cover,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            'GHarvest',
+            style: TextStyle(
+              color: _text,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: _card,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white10),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.location_on, color: _accent, size: 13),
+              const SizedBox(width: 4),
+              Text(
+                'Techiman, BE',
+                style: TextStyle(color: _text, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+        IconButton(
+          onPressed: onShowNotifications,
+          icon: Icon(Icons.notifications_none, color: _text),
+          tooltip: 'Notifications',
+        ),
+        GestureDetector(
+          onTap: () => onNavigate?.call(1),
+          child: const CircleAvatar(
+            radius: 18,
+            backgroundImage: NetworkImage(
+              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildKofiCard(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _primary.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            height: 46,
+            width: 46,
+            decoration: BoxDecoration(color: _primary, shape: BoxShape.circle),
+            child: Icon(Icons.mic, color: _background, size: 24),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Talk to Kofi',
+                  style: TextStyle(
+                    color: _text,
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Ask about crops, prices, buyers, or transport.',
+                  style: TextStyle(color: _muted, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const VoiceAssistantScreen()),
+            ),
+            icon: Icon(Icons.arrow_forward_ios, color: _primary, size: 18),
+            tooltip: 'Open Kofi',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _handleQuickAction(String label, int index) async {
+    if (label == 'Weather') {
+      final uri = Uri.parse(
+        'https://www.google.com/search?q=${Uri.encodeComponent('weather Techiman Ghana')}',
+      );
+      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to open weather search.')),
+        );
+      }
+      return;
+    }
+
+    onNavigate?.call(index);
+  }
+
+  Widget _buildQuickActions() {
+    const actions = [
+      (Icons.sell_outlined, 'Sell', 2),
+      (Icons.storefront_outlined, 'Market', 2),
+      (Icons.local_shipping_outlined, 'Transport', 3),
+      (Icons.wb_sunny_outlined, 'Weather', 0),
+    ];
+    return Row(
+      children: actions.map((action) {
+        return Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: GestureDetector(
+              onTap: () => _handleQuickAction(action.$2, action.$3),
+              child: Container(
+                height: 82,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                decoration: BoxDecoration(
+                  color: _cardSecondary,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: _primary.withValues(alpha: 0.12)),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(action.$1, color: _primary, size: 24),
+                    const SizedBox(height: 8),
+                    Text(
+                      action.$2,
+                      style: TextStyle(
+                        color: _text,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildTrendingProduce() {
+    const crops = [
+      (
+        'Tomato',
+        'GH₵ 45.00',
+        'crate',
+        'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=200',
+      ),
+      (
+        'Maize',
+        'GH₵ 220.00',
+        'bag',
+        'https://images.unsplash.com/photo-1551754655-cd27e38d2076?w=200',
+      ),
+      (
+        'Pepper',
+        'GH₵ 60.00',
+        'crate',
+        'https://images.unsplash.com/photo-1563565375-f3fdfdbefa83?w=200',
+      ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Trending produce',
+          style: TextStyle(
+            color: _text,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 110,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children: [
+              ...crops.map(
+                (crop) => _cropCard(crop.$1, crop.$2, crop.$3, crop.$4),
+              ),
+              ..._staffTrending.map(
+                (entry) => _cropCard(
+                  entry.title,
+                  entry.category ?? 'Trending',
+                  'update',
+                  'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=200',
+                  imageBytes: entry.imageBytes,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDiseaseOutbreaks() {
+    const alerts = [
+      (
+        'Tomato blight',
+        'Late blight reported near Techiman.',
+        '1 hour ago',
+        'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=300',
+      ),
+      (
+        'Okra leaf curl',
+        'Farmers in Ashanti are reporting symptoms.',
+        '2 days ago',
+        'https://images.unsplash.com/photo-1570272817931-4cf8e9480969?w=300',
+      ),
+      (
+        'Plantain sigatoka',
+        'Inspect young leaves and improve drainage.',
+        '5 days ago',
+        'https://images.unsplash.com/photo-1518976024611-4882fca5d246?w=300',
+      ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Disease outbreaks',
+          style: TextStyle(
+            color: _text,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 156,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            children:
+                alerts
+                    .map(
+                      (alert) =>
+                          _outbreakCard(alert.$1, alert.$2, alert.$3, alert.$4),
+                    )
+                    .toList()
+                  ..addAll(
+                    _staffOutbreaks.map(
+                      (entry) => _outbreakCard(
+                        entry.title,
+                        entry.description,
+                        'Staff update',
+                        'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=300',
+                        imageBytes: entry.imageBytes,
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _outbreakCard(
+    String title,
+    String description,
+    String time,
+    String imageUrl, {
+    Uint8List? imageBytes,
+  }) {
+    return Container(
+      width: 220,
+      margin: const EdgeInsets.only(right: 10),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.red.withValues(alpha: 0.18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+            child: imageBytes != null
+                ? Image.memory(
+                    imageBytes,
+                    height: 62,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  )
+                : imageUrl.isEmpty
+                ? Container(
+                    height: 62,
+                    width: double.infinity,
+                    color: Colors.red.withValues(alpha: .1),
+                    child: const Icon(Icons.warning_amber_rounded),
+                  )
+                : Image.network(
+                    imageUrl,
+                    height: 62,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          color: _text,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      color: Colors.red,
+                      size: 16,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: _muted, fontSize: 10),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  time,
+                  style: TextStyle(
+                    color: Colors.red.shade700,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _cropCard(
+    String crop,
+    String price,
+    String unit,
+    String imageUrl, {
+    Uint8List? imageBytes,
+  }) {
+    return Container(
+      width: 135,
+      margin: const EdgeInsets.only(right: 10),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+            child: imageBytes != null
+                ? Image.memory(
+                    imageBytes,
+                    height: 45,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  )
+                : imageUrl.isEmpty
+                ? Container(
+                    height: 45,
+                    width: double.infinity,
+                    color: AppColors.primary.withValues(alpha: .12),
+                    child: const Icon(Icons.agriculture_outlined),
+                  )
+                : Image.network(
+                    imageUrl,
+                    height: 45,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  crop,
+                  style: TextStyle(
+                    color: _text,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$price / $unit',
+                  style: TextStyle(color: _muted, fontSize: 10),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReels() {
+    final reels = [
+      (
+        'Ama K.',
+        'Fresh pepper harvest ready for market',
+        Icons.agriculture,
+        '1.8k',
+      ),
+      ('Kojo Farms', 'How I protect tomatoes from pests', Icons.eco, '964'),
+      (
+        'GHarvest Staff',
+        'New transport route now available',
+        Icons.local_shipping,
+        '642',
+      ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Updates',
+              style: TextStyle(
+                color: _text,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              'Reels',
+              style: TextStyle(color: _accent, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 210,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: reels.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (context, index) {
+              final reel = reels[index];
+              return Container(
+                width: 160,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  gradient: LinearGradient(
+                    colors: [
+                      _primary.withValues(alpha: 0.92),
+                      _accent.withValues(alpha: 0.78),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Align(
+                      alignment: Alignment.topRight,
+                      child: CircleAvatar(
+                        radius: 17,
+                        backgroundColor: Colors.white24,
+                        child: Icon(reel.$3, color: Colors.white),
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      reel.$1,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      reel.$2,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.visibility,
+                          color: Colors.white70,
+                          size: 16,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          reel.$4,
+                          style: const TextStyle(color: Colors.white70),
+                        ),
+                        const Spacer(),
+                        const Icon(Icons.play_circle_fill, color: Colors.white),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCommunityFeed() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Community',
+          style: TextStyle(
+            color: _text,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 12),
+        _buildStaffSpotlight(),
+        const SizedBox(height: 14),
+        _buildPostComposer(),
+        const SizedBox(height: 14),
+        ..._posts.map(
+          (post) => _PostCard(
+            post: post,
+            onCommentsChanged: (comments) =>
+                _updatePost(post, post.copyWith(comments: comments)),
+            onReaction: (reaction) => _updatePost(
+              post,
+              post.copyWith(
+                reactions: {
+                  ...post.reactions,
+                  reaction: (post.reactions[reaction] ?? 0) + 1,
+                },
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStaffSpotlight() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _accent.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: Colors.red.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Icon(
+              Icons.play_circle_fill,
+              color: Colors.red,
+              size: 30,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Staff spotlight',
+                  style: TextStyle(
+                    color: _text,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Tomato farming update from GHarvest staff',
+                  style: TextStyle(color: _muted, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Watch on YouTube',
+            icon: const Icon(Icons.open_in_new),
+            color: Colors.red,
+            onPressed: () async {
+              final uri = Uri.parse(
+                'https://www.youtube.com/results?search_query=GHarvest+tomato+farming',
+              );
+              await launchUrl(uri, mode: LaunchMode.externalApplication);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPostComposer() {
+    return InkWell(
+      onTap: () => _openPostStatusModal(context),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: _card,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white10),
+        ),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 22,
+              backgroundColor: _primary,
+              child: Icon(Icons.person, color: _background),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                "What's on your farm today?",
+                style: TextStyle(color: _muted, fontSize: 13),
+              ),
+            ),
+            IconButton(
+              onPressed: () => _openPostStatusModal(context),
+              icon: Icon(Icons.photo_library_outlined, color: _primary),
+              tooltip: 'Add a photo or video',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _updatePost(CommunityPost oldPost, CommunityPost updatedPost) {
+    final index = _posts.indexOf(oldPost);
+    if (index == -1) return;
+    setState(() {
+      _posts[index] = updatedPost;
+      _sortPosts();
+    });
+  }
+
+  void _openPostStatusModal(BuildContext context) {
+    final textController = TextEditingController();
+    Uint8List? imageBytes;
+    String? attachmentName;
+    bool isVideo = false;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            20 + MediaQuery.of(context).viewInsets.bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Create post',
+                      style: TextStyle(
+                        color: _text,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(sheetContext),
+                    icon: Icon(Icons.close, color: _muted),
+                  ),
+                ],
+              ),
+              Text(
+                'Share a farm update with your GHarvest community.',
+                style: TextStyle(color: _muted, fontSize: 12),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: textController,
+                maxLines: 4,
+                autofocus: true,
+                style: TextStyle(color: _text),
+                decoration: InputDecoration(
+                  hintText: "What's happening on your farm?",
+                  hintStyle: TextStyle(color: _muted),
+                  filled: true,
+                  fillColor: _background,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              if (attachmentName != null) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(Icons.attach_file, color: _primary, size: 18),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        attachmentName!,
+                        style: TextStyle(color: _muted, fontSize: 12),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => setSheetState(() {
+                        imageBytes = null;
+                        attachmentName = null;
+                      }),
+                      icon: Icon(Icons.close, color: _muted, size: 18),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        final picked = await ImagePicker().pickImage(
+                          source: ImageSource.gallery,
+                        );
+                        if (picked == null) return;
+                        final bytes = await picked.readAsBytes();
+                        setSheetState(() {
+                          imageBytes = bytes;
+                          attachmentName = picked.name;
+                          isVideo = false;
+                        });
+                      },
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text('Gallery'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        final picked = await ImagePicker().pickImage(
+                          source: ImageSource.camera,
+                        );
+                        if (picked == null) return;
+                        final bytes = await picked.readAsBytes();
+                        setSheetState(() {
+                          imageBytes = bytes;
+                          attachmentName = picked.name;
+                        });
+                      },
+                      icon: const Icon(Icons.camera_alt_outlined),
+                      label: const Text('Camera'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        final picked = await ImagePicker().pickVideo(
+                          source: ImageSource.gallery,
+                        );
+                        if (picked == null) return;
+                        final bytes = await picked.readAsBytes();
+                        setSheetState(() {
+                          imageBytes = bytes;
+                          attachmentName = picked.name;
+                          isVideo = true;
+                        });
+                      },
+                      icon: const Icon(Icons.videocam_outlined),
+                      label: const Text('Video'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () async {
+                    final text = textController.text.trim();
+                    if (text.isEmpty && imageBytes == null) return;
+                    final post = CommunityPost(
+                      id: DateTime.now().microsecondsSinceEpoch.toString(),
+                      author:
+                          AuthService.instance.currentUser?.name ??
+                          'GHarvest Farmer',
+                      text: text.isEmpty ? 'Shared a farm photo.' : text,
+                      imageBytes: imageBytes,
+                      isVideo: isVideo,
+                      time: DateTime.now(),
+                      views: 0,
+                    );
+                    setState(() {
+                      _posts.insert(0, post);
+                    });
+                    try {
+                      await StaffOperationsService.instance.saveCommunityPost(
+                        post,
+                      );
+                    } catch (error) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Post is visible in this session but could not be saved for staff review: $error',
+                            ),
+                          ),
+                        );
+                      }
+                    }
+                    if (sheetContext.mounted) Navigator.pop(sheetContext);
+                  },
+                  icon: const Icon(Icons.send_rounded),
+                  label: const Text('Post to community'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Weather card with live data + rain chance + comments ──
+
+// ignore: unused_element
+class _WeatherCard extends StatelessWidget {
+  const _WeatherCard({
+    required this.weather,
+    required this.loading,
+    required this.comments,
+    required this.onRefresh,
+  });
+
+  final WeatherSummary? weather;
+  final bool loading;
+  final List<Comment> comments;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.watch<ThemeController>().isDark;
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          gradient: LinearGradient(
+            colors: [
+              isDark
+                  ? AppColors.darkPrimary.withValues(alpha: 0.5)
+                  : AppColors.primary.withValues(alpha: 0.12),
+              isDark
+                  ? AppColors.darkAccent.withValues(alpha: 0.3)
+                  : AppColors.accent.withValues(alpha: 0.15),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.cloud, color: AppColors.accent, size: 24),
+                const SizedBox(width: 8),
+                const Text(
+                  'Weather forecast',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                const Spacer(),
+                IconButton(
+                  icon: const Icon(Icons.refresh, size: 20),
+                  onPressed: onRefresh,
+                  tooltip: 'Refresh weather',
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (loading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+              )
+            else if (weather == null)
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Center(
+                  child: Text(
+                    'Could not load weather. Tap refresh to try again.',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              )
+            else
+              _buildWeatherContent(context, weather!),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWeatherContent(BuildContext context, WeatherSummary w) {
+    final chance = (w.rainChanceToday * 100).round();
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Current weather summary
+        Row(
+          children: [
+            Text(w.weatherCode, style: const TextStyle(fontSize: 40)),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${w.temperatureC.toStringAsFixed(1)}°C',
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  '${w.locationName} · ${w.description}',
+                  style: TextStyle(color: muted, fontSize: 13),
+                ),
+              ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        // Rain chance banner
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: chance >= 40
+                ? Colors.blue.withValues(alpha: 0.15)
+                : Colors.green.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                chance >= 40 ? Icons.umbrella : Icons.wb_sunny,
+                color: chance >= 40 ? Colors.blue : Colors.green,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  chance >= 40
+                      ? 'There is a $chance% chance of rain today at your current location. Carry an umbrella!'
+                      : 'Low chance of rain ($chance%) today at your current location.',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        // Hourly forecast
+        SizedBox(
+          height: 90,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: w.hourly.take(6).map((h) {
+              final rainLevel = h.precipitationProbability;
+              return Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Icon(
+                      Icons.water_drop,
+                      size: 12 + rainLevel * 10,
+                      color: Colors.blue.withValues(
+                        alpha: 0.3 + rainLevel * 0.7,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${h.temperatureC.round()}°',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _shortTime(h.time),
+                      style: TextStyle(color: muted, fontSize: 11),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Text(
+              'Humidity ${w.humidity}% · Wind ${w.windSpeedKmh.round()} km/h',
+              style: TextStyle(color: muted, fontSize: 12),
+            ),
+            const Spacer(),
+            CommentButton(title: 'Weather comments', comments: comments),
+          ],
+        ),
+      ],
+    );
+  }
+
+  String _shortTime(String iso) {
+    // ISO e.g. "2026-08-03T09:00" → "09:00"
+    try {
+      final t = iso.split('T').last;
+      return t.substring(0, 5);
+    } catch (_) {
+      return iso;
+    }
+  }
+}
+
+// ── Crops bar chart card — gradient sliders ──
+
+// ignore: unused_element
+class _CropsBarChartCard extends StatelessWidget {
+  const _CropsBarChartCard();
+
+  static const List<Map<String, dynamic>> _crops = [
+    {'name': 'Plantain', 'value': 85},
+    {'name': 'Cassava', 'value': 72},
+    {'name': 'Tomatoes', 'value': 64},
+    {'name': 'Maize', 'value': 58},
+    {'name': 'Yam', 'value': 41},
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.watch<ThemeController>().isDark;
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          gradient: LinearGradient(
+            colors: isDark
+                ? [
+                    AppColors.darkSurface,
+                    AppColors.darkPrimary.withValues(alpha: 0.25),
+                  ]
+                : [
+                    AppColors.surface,
+                    AppColors.primary.withValues(alpha: 0.06),
+                  ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.trending_up, color: AppColors.primary, size: 24),
+                SizedBox(width: 8),
+                Text(
+                  'Latest trading crops',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            ...List.generate(_crops.length, (index) {
+              final crop = _crops[index];
+              final value = crop['value'] as int;
+              final maxVal = 100;
+              final colors = [
+                [AppColors.primary, AppColors.highlight],
+                [AppColors.highlight, AppColors.accent],
+                [AppColors.accent, AppColors.primary],
+                [AppColors.primary, AppColors.accent],
+                [AppColors.highlight, AppColors.primary],
+              ][index];
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          crop['name'] as String,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                        Text(
+                          '$value%',
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        height: 14,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: value / maxVal,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              gradient: LinearGradient(
+                                colors: colors,
+                                begin: Alignment.centerLeft,
+                                end: Alignment.centerRight,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+            Text(
+              'Trending in Accra and Kumasi markets',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Riders card (real transport photos correlated with Map tab) ──
+
+// ignore: unused_element
+class _RidersCard extends StatelessWidget {
+  const _RidersCard();
+
+  static const List<Map<String, dynamic>> _vehicles = [
+    {
+      'label': 'Aboboya',
+      'count': 2,
+      'image':
+          'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=400&q=80',
+    },
+    {
+      'label': 'Okada',
+      'count': 3,
+      'image':
+          'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=400&q=80',
+    },
+    {
+      'label': 'Pickup',
+      'count': 1,
+      'image':
+          'https://images.unsplash.com/photo-1583267746897-2cf415887172?auto=format&fit=crop&w=400&q=80',
+    },
+    {
+      'label': 'Tro-tro',
+      'count': 4,
+      'image':
+          'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=400&q=80',
+    },
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.watch<ThemeController>().isDark;
+    return Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          gradient: LinearGradient(
+            colors: isDark
+                ? [
+                    AppColors.darkSurface,
+                    AppColors.darkHighlight.withValues(alpha: 0.2),
+                  ]
+                : [
+                    AppColors.surface,
+                    AppColors.highlight.withValues(alpha: 0.06),
+                  ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.delivery_dining, color: Colors.green, size: 24),
+                SizedBox(width: 8),
+                Text(
+                  'Available riders',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _VehiclePhoto(
+                  label: _vehicles[0]['label'] as String,
+                  count: _vehicles[0]['count'] as int,
+                  image: _vehicles[0]['image'] as String,
+                ),
+                _VehiclePhoto(
+                  label: _vehicles[1]['label'] as String,
+                  count: _vehicles[1]['count'] as int,
+                  image: _vehicles[1]['image'] as String,
+                ),
+                _VehiclePhoto(
+                  label: _vehicles[2]['label'] as String,
+                  count: _vehicles[2]['count'] as int,
+                  image: _vehicles[2]['image'] as String,
+                ),
+                _VehiclePhoto(
+                  label: _vehicles[3]['label'] as String,
+                  count: _vehicles[3]['count'] as int,
+                  image: _vehicles[3]['image'] as String,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Tap a vehicle to find nearby riders on the map',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _VehiclePhoto extends StatelessWidget {
+  const _VehiclePhoto({
+    required this.label,
+    required this.count,
+    required this.image,
+  });
+
+  final String label;
+  final int count;
+  final String image;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () {
+        Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const TransportTypeScreen()));
+      },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.network(
+              image,
+              width: 52,
+              height: 52,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Container(
+                width: 52,
+                height: 52,
+                color: AppColors.primary.withValues(alpha: 0.10),
+                child: const Icon(
+                  Icons.local_shipping,
+                  color: AppColors.primary,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+          ),
+          Text(
+            '$count near',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 10,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Post card with comments ──
+
+// ignore: unused_element
+class _PostCard extends StatelessWidget {
+  const _PostCard({
+    required this.post,
+    // ignore: unused_element_parameter
+    this.onCommentsChanged,
+    // ignore: unused_element_parameter
+    this.onReaction,
+  });
+
+  final CommunityPost post;
+  final ValueChanged<List<Comment>>? onCommentsChanged;
+  final ValueChanged<String>? onReaction;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      color: Theme.of(context).cardColor,
+      margin: const EdgeInsets.only(bottom: 10),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const CircleAvatar(
+                  radius: 18,
+                  child: Icon(Icons.person, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        post.author,
+                        style: TextStyle(
+                          color: colors.onSurface,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      Text(
+                        _timeAgo(post.time),
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              post.text,
+              style: TextStyle(color: colors.onSurface, fontSize: 14),
+            ),
+            if (post.imageBytes != null || post.imageUrl != null) ...[
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    post.isVideo
+                        ? Container(
+                            height: 160,
+                            width: double.infinity,
+                            color: colors.surfaceContainerHighest,
+                            alignment: Alignment.center,
+                            child: const Icon(
+                              Icons.videocam,
+                              color: Colors.white70,
+                              size: 42,
+                            ),
+                          )
+                        : post.imageBytes != null
+                        ? Image.memory(
+                            post.imageBytes!,
+                            height: 160,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                          )
+                        : Image.network(
+                            post.imageUrl!,
+                            height: 160,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                          ),
+                    if (post.isVideo)
+                      const Icon(
+                        Icons.play_circle_fill,
+                        color: Colors.white,
+                        size: 48,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: ReactionButton(
+                    reactions: post.reactions,
+                    commentCount: post.comments.length,
+                    onReaction: onReaction,
+                    compact: true,
+                  ),
+                ),
+                CommentButton(
+                  title: '${post.author}\'s post',
+                  comments: post.comments,
+                  onCommentsChanged: onCommentsChanged,
+                  compact: true,
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.visibility_outlined,
+                  color: colors.onSurfaceVariant,
+                  size: 16,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '${post.views}',
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _timeAgo(DateTime t) {
+    final diff = DateTime.now().difference(t);
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    return '${diff.inDays}d ago';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  PROFILE SCREEN — with verified red tick
+// ═══════════════════════════════════════════════════════════════════
+
+class ProfileScreen extends StatefulWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  static const _verificationStatusKey = 'gharvest_verification_status';
+
+  File? _profileImageFile;
+  Uint8List? _profileImageBytes;
+  bool _isEditMode = false;
+  bool _showAccountDetails = false;
+  final double _rating = 0;
+  final int _totalOrders = 0;
+
+  // Verification state — controls the red verified tick on the profile.
+  VerificationStatus _verificationStatus = VerificationStatus.notSubmitted;
+
+  bool get _isVerified => _verificationStatus == VerificationStatus.verified;
+
+  String _name = 'Your profile';
+  String _location = 'Not provided';
+  String _email = '';
+  String _phone = '';
+  String _residence = 'Not provided';
+  String _bio = '';
+  String _conversationQuery = '';
+
+  final Map<String, TextEditingController> _fieldControllers = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVerificationStatus();
+    _loadProfileData();
+  }
+
+  Future<void> _loadProfileData() async {
+    await AuthService.instance.restoreSession();
+    if (!mounted) return;
+    final user = AuthService.instance.currentUser;
+    setState(() {
+      if (user != null) {
+        _name = user.name;
+        _email = user.email;
+      }
+      _profileImageBytes = AuthService.instance.profileImageBytes;
+    });
+  }
+
+  Future<void> _loadVerificationStatus() async {
+    final prefs = await SharedPreferences.getInstance();
+    final value = prefs.getString(_verificationStatusKey);
+    if (!mounted || value == null) return;
+    final status = VerificationStatus.values.where(
+      (candidate) => candidate.name == value,
+    );
+    if (status.isEmpty) return;
+    setState(() => _verificationStatus = status.first);
+  }
+
+  Future<void> _saveVerificationStatus(VerificationStatus status) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_verificationStatusKey, status.name);
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _fieldControllers.values) {
+      controller.dispose();
+    }
+    _fieldControllers.clear();
+    super.dispose();
+  }
+
+  TextEditingController _getFieldController(String key, String value) {
+    if (!_fieldControllers.containsKey(key)) {
+      _fieldControllers[key] = TextEditingController(text: value);
+    }
+    final controller = _fieldControllers[key]!;
+    if (controller.text != value) {
+      controller.text = value;
+    }
+    return controller;
+  }
+
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: source,
+        maxWidth: 800,
+        imageQuality: 80,
+      );
+      if (picked == null) return;
+      if (!mounted) return;
+      final imageBytes = await picked.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        if (kIsWeb) {
+          _profileImageBytes = imageBytes;
+        } else {
+          _profileImageFile = File(picked.path);
+          _profileImageBytes = imageBytes;
+        }
+      });
+      await AuthService.instance.setProfileImage(imageBytes);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profile photo updated successfully.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not update photo. Please try again.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _startVerification() async {
+    final navigator = Navigator.of(context);
+    final submitted = await navigator.push<bool>(
+      MaterialPageRoute(builder: (_) => const VerificationFlowScreen()),
+    );
+    if (!mounted || submitted != true) return;
+    if (_verificationStatus == VerificationStatus.notSubmitted) {
+      setState(() => _verificationStatus = VerificationStatus.pending);
+      await _saveVerificationStatus(VerificationStatus.pending);
+    }
+  }
+
+  Widget _buildVerificationCard() {
+    final colors = Theme.of(context).colorScheme;
+    final isVerified = _isVerified;
+    final isPending = _verificationStatus == VerificationStatus.pending;
+
+    IconData statusIcon;
+    Color statusColor;
+    String statusText;
+    String statusDesc;
+
+    if (isVerified) {
+      statusIcon = Icons.verified;
+      statusColor = Colors.red;
+      statusText = 'Verified';
+      statusDesc =
+          'Your account is fully verified. Your red verified tick is shown on your profile.';
+    } else if (isPending) {
+      statusIcon = Icons.hourglass_top;
+      statusColor = Colors.orange;
+      statusText = 'Application under review';
+      statusDesc =
+          'We are reviewing your verification documents. You will get a red tick once approved.';
+    } else {
+      statusIcon = Icons.verified_outlined;
+      statusColor = colors.primary;
+      statusText = 'Not verified yet';
+      statusDesc =
+          'Get the red verified tick by submitting a live selfie and a valid Ghanaian ID.';
+    }
+
+    return Card(
+      color: Theme.of(context).cardColor,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(statusIcon, color: statusColor, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    statusText,
+                    style: TextStyle(
+                      color: colors.onSurface,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              statusDesc,
+              style: TextStyle(
+                color: colors.onSurfaceVariant,
+                fontSize: 11,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 16),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: EdgeInsets.zero,
+              title: Text(
+                'Verification progress',
+                style: TextStyle(
+                  color: colors.onSurface,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              children: [
+                _buildVerificationStep(
+                  label: 'Identity details',
+                  complete: isPending || isVerified,
+                ),
+                _buildVerificationStep(
+                  label: 'Documents submitted',
+                  complete: isPending || isVerified,
+                ),
+                _buildVerificationStep(
+                  label: 'GHarvest review approved',
+                  complete: isVerified,
+                  last: true,
+                ),
+              ],
+            ),
+            if (!isVerified) ...[
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: _startVerification,
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF3B82F6),
+                  minimumSize: const Size.fromHeight(42),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                icon: const Icon(Icons.verified_user_outlined),
+                label: Text(
+                  isPending
+                      ? 'View verification status'
+                      : 'Submit verification',
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVerificationStep({
+    required String label,
+    required bool complete,
+    bool last = false,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    final color = complete ? const Color(0xFF22C55E) : Colors.white38;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Column(
+          children: [
+            Icon(
+              complete ? Icons.check_circle : Icons.radio_button_unchecked,
+              color: color,
+              size: 18,
+            ),
+            if (!last) Container(width: 2, height: 18, color: Colors.white12),
+          ],
+        ),
+        const SizedBox(width: 10),
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: complete ? colors.onSurface : colors.onSurfaceVariant,
+              fontSize: 12,
+              fontWeight: complete ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _buildReferenceProfile(context);
+  }
+
+  Widget _buildReferenceProfile(BuildContext context) {
+    final ImageProvider? imageProvider = _profileImageBytes != null
+        ? MemoryImage(_profileImageBytes!) as ImageProvider
+        : _profileImageFile != null
+        ? FileImage(_profileImageFile!) as ImageProvider
+        : null;
+    final currentName = AuthService.instance.currentUser?.name;
+    final listingCount = context
+        .watch<MarketplaceController>()
+        .allListings
+        .where(
+          (item) =>
+              item.sellerName == currentName ||
+              item.sellerName == 'You (your listing)',
+        )
+        .length;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final background = isDark ? AppColors.darkBackground : Colors.white;
+    final card = isDark ? AppColors.darkSurface : const Color(0xFFF7F9F8);
+    final cardLight = isDark
+        ? const Color(0xFF213429)
+        : const Color(0xFFEAF2EE);
+    final white = Theme.of(context).colorScheme.onSurface;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    const green = Color(0xFF22C55E);
+    const blue = Color(0xFF3B82F6);
+
+    return Container(
+      color: background,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: card,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Colors.white10),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Column(
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      CircleAvatar(
+                        radius: 38,
+                        backgroundColor: cardLight,
+                        backgroundImage: imageProvider,
+                        child: imageProvider == null
+                            ? Icon(Icons.person, color: white, size: 36)
+                            : null,
+                      ),
+                      if (_isVerified)
+                        Positioned(
+                          right: -3,
+                          bottom: -3,
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: Colors.red,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: card, width: 3),
+                            ),
+                            child: const Icon(
+                              Icons.check,
+                              color: Colors.white,
+                              size: 17,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        _name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _isVerified
+                        ? 'Verified profile'
+                        : _verificationStatus == VerificationStatus.pending
+                        ? 'Verification under review'
+                        : 'Not verified yet',
+                    style: TextStyle(color: muted, fontSize: 12),
+                  ),
+                  Text(
+                    _residence,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: muted, fontSize: 12),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _rating > 0
+                        ? '${_rating.toStringAsFixed(1)} rating'
+                        : 'Ratings appear after completed sales.',
+                    style: TextStyle(color: muted, fontSize: 11),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _referenceStat(
+                        Icons.assignment,
+                        '$_totalOrders',
+                        'Orders',
+                        green,
+                      ),
+                      _referenceStat(
+                        Icons.storefront,
+                        '$listingCount',
+                        'Listings',
+                        green,
+                      ),
+                      _referenceStat(
+                        Icons.star_border,
+                        _rating.toStringAsFixed(1),
+                        'Rating',
+                        green,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: () => _pickImage(ImageSource.camera),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: blue,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                          ),
+                          icon: const Icon(Icons.camera_alt, size: 16),
+                          label: const Text(
+                            'Take live photo',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _pickImage(ImageSource.gallery),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: white,
+                            side: const BorderSide(color: Colors.white24),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                          ),
+                          icon: const Icon(Icons.upload_file, size: 16),
+                          label: const Text(
+                            'Upload photo',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            _buildVerificationCard(),
+            const SizedBox(height: 20),
+            _referenceSectionHeader(
+              'Account details',
+              _showAccountDetails ? (_isEditMode ? 'Save' : 'Hide') : 'Show',
+              () => setState(() {
+                if (!_showAccountDetails) {
+                  _showAccountDetails = true;
+                } else if (_isEditMode) {
+                  _isEditMode = false;
+                } else {
+                  _showAccountDetails = false;
+                }
+              }),
+              blue,
+            ),
+            const SizedBox(height: 8),
+            if (_showAccountDetails)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: card,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.white10),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.16),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    _referenceDetail(
+                      Icons.person_outline,
+                      'Full name',
+                      _name,
+                      'name',
+                      (value) => _name = value,
+                    ),
+                    _referenceDetail(
+                      Icons.phone,
+                      'Phone',
+                      _phone,
+                      'phone',
+                      (value) => _phone = value,
+                    ),
+                    _referenceDetail(
+                      Icons.email,
+                      'Email',
+                      _email,
+                      'email',
+                      (value) => _email = value,
+                    ),
+                    _referenceDetail(
+                      Icons.location_on,
+                      'Location',
+                      _location,
+                      'location',
+                      (value) => _location = value,
+                    ),
+                    _referenceDetail(
+                      Icons.home,
+                      'Residence',
+                      _residence,
+                      'residence',
+                      (value) => _residence = value,
+                    ),
+                    _referenceDetail(
+                      Icons.info_outline,
+                      'About',
+                      _bio,
+                      'bio',
+                      (value) => _bio = value,
+                      maxLines: 3,
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 24),
+            _referenceSectionHeader(
+              'Recent conversations',
+              'Chats',
+              () => setState(() => _conversationQuery = ''),
+              green,
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              onChanged: (value) => setState(() => _conversationQuery = value),
+              decoration: const InputDecoration(
+                hintText: 'Search conversations',
+                prefixIcon: Icon(Icons.search),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(14)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _buildConversationList(card, cardLight, white, muted, green),
+            const SizedBox(height: 24),
+            _buildSessionActions(card),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _referenceStat(
+    IconData icon,
+    String value,
+    String label,
+    Color color,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Icon(icon, color: color, size: 20),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: TextStyle(
+            color: colors.onSurface,
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(
+          label,
+          style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSessionActions(Color cardColor) {
+    return Consumer<AuthService>(
+      builder: (context, auth, _) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: cardColor,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.14),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              auth.isSignedIn
+                  ? 'Signed in as ${auth.currentUser?.name ?? 'GHarvest user'}'
+                  : 'You are using GHarvest as a guest.',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _signOutFromProfile,
+                    icon: const Icon(Icons.logout),
+                    label: const Text('Sign out'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => _openSignIn(auth),
+                    icon: const Icon(Icons.login),
+                    label: Text(auth.isSignedIn ? 'Switch account' : 'Sign in'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _signOutFromProfile() async {
+    final shouldSignOut = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: const Text('You can sign in again at any time.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Sign out'),
+          ),
+        ],
+      ),
+    );
+    if (shouldSignOut != true || !mounted) return;
+    try {
+      await AuthService.instance.signOut();
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
+        (_) => false,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not sign out: $error')));
+    }
+  }
+
+  Future<void> _openSignIn(AuthService auth) async {
+    if (auth.isSignedIn) {
+      try {
+        await auth.signOut();
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not switch accounts: $error')),
+        );
+        return;
+      }
+    }
+    if (!mounted) return;
+    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
+      (_) => false,
+    );
+  }
+
+  Widget _referenceSectionHeader(
+    String title,
+    String action,
+    VoidCallback onTap,
+    Color color,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: colors.onSurface,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: onTap,
+          child: Text(action, style: TextStyle(color: color, fontSize: 13)),
+        ),
+      ],
+    );
+  }
+
+  Widget _referenceDetail(
+    IconData icon,
+    String label,
+    String value,
+    String key,
+    ValueChanged<String> onChanged, {
+    int maxLines = 1,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        if (_isEditMode)
+          _buildEditableField(
+            label: label,
+            value: value,
+            controllerKey: key,
+            onChanged: onChanged,
+            maxLines: maxLines,
+          )
+        else
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            leading: Icon(icon, color: colors.onSurfaceVariant, size: 18),
+            title: Text(
+              label,
+              style: TextStyle(color: colors.onSurfaceVariant, fontSize: 11),
+            ),
+            subtitle: Text(
+              value,
+              maxLines: maxLines > 1 ? maxLines : 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: colors.onSurface,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        if (label != 'About') Divider(color: colors.outlineVariant, height: 8),
+      ],
+    );
+  }
+
+  Widget _buildConversationList(
+    Color card,
+    Color cardLight,
+    Color white,
+    Color muted,
+    Color green,
+  ) {
+    final conversations = [
+      (
+        'D',
+        'Demo buyer',
+        'Example contact',
+        'Demo chat - messages stay on this device',
+        '',
+        '',
+        false,
+      ),
+      (
+        'D',
+        'Demo driver',
+        'Example contact',
+        'Demo chat - messages stay on this device',
+        '',
+        '',
+        false,
+      ),
+      (
+        'D',
+        'Demo buyer',
+        'Example contact',
+        'Demo chat - messages stay on this device',
+        '',
+        '',
+        false,
+      ),
+    ];
+    final visibleConversations = conversations.where((conversation) {
+      final query = _conversationQuery.trim().toLowerCase();
+      if (query.isEmpty) return true;
+      return conversation.$2.toLowerCase().contains(query) ||
+          conversation.$3.toLowerCase().contains(query) ||
+          conversation.$4.toLowerCase().contains(query);
+    }).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            'Example contacts only. Messages are not delivered to other users.',
+            style: TextStyle(color: muted, fontSize: 12),
+          ),
+        ),
+        Container(
+          decoration: BoxDecoration(
+            color: card,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.white10),
+          ),
+          child: Column(
+            children: visibleConversations.map((conversation) {
+              return ListTile(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ConversationChatScreen(
+                      contactName: conversation.$2,
+                      subtitle: conversation.$3,
+                    ),
+                  ),
+                ),
+                leading: Stack(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: cardLight,
+                      child: Text(
+                        conversation.$1,
+                        style: TextStyle(
+                          color: green,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    if (conversation.$7)
+                      const Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: CircleAvatar(
+                          radius: 5,
+                          backgroundColor: Color(0xFF22C55E),
+                        ),
+                      ),
+                  ],
+                ),
+                title: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        conversation.$2,
+                        style: TextStyle(
+                          color: white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      conversation.$5,
+                      style: TextStyle(color: muted, fontSize: 10),
+                    ),
+                  ],
+                ),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      conversation.$3,
+                      style: TextStyle(color: green, fontSize: 10),
+                    ),
+                    Text(
+                      conversation.$4,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: muted, fontSize: 11),
+                    ),
+                  ],
+                ),
+                trailing: conversation.$6.isEmpty
+                    ? Icon(Icons.chevron_right, color: muted)
+                    : CircleAvatar(
+                        radius: 10,
+                        backgroundColor: green,
+                        child: Text(
+                          conversation.$6,
+                          style: const TextStyle(
+                            color: Color(0xFF0D1410),
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+              );
+            }).toList(),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /*
+                        AppColors.highlight,
+                        AppColors.secondary,
+                      ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+            ),
+            child: Column(
+              children: [
+                // Avatar with verified red tick badge
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    CircleAvatar(
+                      radius: 48,
+                      backgroundImage: _profileImageFile != null
+                          ? FileImage(_profileImageFile!) as ImageProvider
+                          : const NetworkImage(
+                              'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=500&q=60',
+                            ),
+                    ),
+                    if (_isVerified)
+                      Positioned(
+                        right: -2,
+                        bottom: -2,
+                        child: Container(
+                          width: 26,
+                          height: 26,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.red,
+                            border: Border.all(color: Colors.white, width: 2),
+                          ),
+                          child: const Icon(
+                            Icons.check,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      _name,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    if (_isVerified)
+                      const Icon(Icons.verified, color: Colors.red, size: 20),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _isVerified ? 'Verified profile' : 'Profile pending',
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _residence,
+                  style: const TextStyle(color: Colors.white70, fontSize: 14),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(5, (index) {
+                    final filled = index < _rating.round();
+                    return Icon(
+                      filled ? Icons.star : Icons.star_border,
+                      color: Colors.amber,
+                      size: 20,
+                    );
+                  }),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${_rating.toStringAsFixed(1)} rating — Trusted producer',
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // ── Animated stat tiles ──
+          Row(
+            children: [
+              _StatTile(
+                label: 'Orders',
+                value: '$_totalOrders',
+                icon: Icons.receipt_long,
+              ),
+              const SizedBox(width: 12),
+              _StatTile(
+                label: 'Listings',
+                value: '$_verifiedListings',
+                icon: Icons.storefront,
+              ),
+              const SizedBox(width: 12),
+              _StatTile(label: 'Rating', value: '$_rating', icon: Icons.star),
+            ],
+          ),
+          const SizedBox(height: 20),
+
+          // ── Photo buttons ──
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => _pickImage(ImageSource.camera),
+                  icon: const Icon(Icons.camera_alt),
+                  label: const Text('Take live photo'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () => _pickImage(ImageSource.gallery),
+                  icon: const Icon(Icons.upload_file),
+                  label: const Text('Upload photo'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isDark
+                        ? AppColors.darkSurface
+                        : Colors.white,
+                    foregroundColor: AppColors.secondary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+
+          // ── Verification status ──
+          _buildVerificationCard(),
+          const SizedBox(height: 24),
+
+          // ── Account details ──
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Account details',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+              ),
+              TextButton(
+                onPressed: () => setState(() => _isEditMode = !_isEditMode),
+                child: Text(_isEditMode ? 'Save' : 'Edit'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Card(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(18.0),
+              child: Column(
+                children: [
+                  if (_isEditMode)
+                    _buildEditableField(
+                      label: 'Full name',
+                      value: _name,
+                      controllerKey: 'name',
+                      onChanged: (v) => _name = v,
+                    )
+                  else
+                    _buildInfoTile(
+                      icon: Icons.person_outline,
+                      title: 'Full name',
+                      subtitle: _name,
+                    ),
+                  const Divider(),
+                  if (_isEditMode)
+                    _buildEditableField(
+                      label: 'Phone',
+                      value: _phone,
+                      controllerKey: 'phone',
+                      onChanged: (v) => _phone = v,
+                    )
+                  else
+                    _buildInfoTile(
+                      icon: Icons.phone_android,
+                      title: 'Phone',
+                      subtitle: _phone,
+                    ),
+                  const Divider(),
+                  if (_isEditMode)
+                    _buildEditableField(
+                      label: 'Email',
+                      value: _email,
+                      controllerKey: 'email',
+                      onChanged: (v) => _email = v,
+                    )
+                  else
+                    _buildInfoTile(
+                      icon: Icons.email_outlined,
+                      title: 'Email',
+                      subtitle: _email,
+                    ),
+                  const Divider(),
+                  if (_isEditMode)
+                    _buildEditableField(
+                      label: 'Location',
+                      value: _location,
+                      controllerKey: 'location',
+                      onChanged: (v) => _location = v,
+                    )
+                  else
+                    _buildInfoTile(
+                      icon: Icons.place_outlined,
+                      title: 'Location',
+                      subtitle: _location,
+                    ),
+                  const Divider(),
+                  if (_isEditMode)
+                    _buildEditableField(
+                      label: 'Residence',
+                      value: _residence,
+                      controllerKey: 'residence',
+                      onChanged: (v) => _residence = v,
+                    )
+                  else
+                    _buildInfoTile(
+                      icon: Icons.location_on_outlined,
+                      title: 'Residence',
+                      subtitle: _residence,
+                    ),
+                  const Divider(),
+                  if (_isEditMode)
+                    _buildEditableField(
+                      label: 'Bio',
+                      value: _bio,
+                      controllerKey: 'bio',
+                      onChanged: (v) => _bio = v,
+                      maxLines: 3,
+                    )
+                  else
+                    _buildInfoTile(
+                      icon: Icons.info_outline,
+                      title: 'About',
+                      subtitle: _bio,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+  */
+
+  Widget _buildEditableField({
+    required String label,
+    required String value,
+    required ValueChanged<String> onChanged,
+    required String controllerKey,
+    int maxLines = 1,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12.0),
+      child: TextField(
+        controller: _getFieldController(controllerKey, value),
+        onChanged: onChanged,
+        maxLines: maxLines,
+        decoration: InputDecoration(
+          labelText: label,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 14,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+=== VOICE_LOOP_CONTROLLER.DART ===
+/// VoiceLoopController — authoritative state machine for continuous voice
+/// conversation with Kofi.
+///
+/// Responsibilities:
+///   • Own the [VoiceLoopState] state machine and enforce valid transitions.
+///   • Drive adaptive silence detection via the [record] package amplitude
+///     stream (no heavyweight VAD library required).
+///   • Implement barge-in / interruption: stop TTS, settle audio, re-listen.
+///   • Protect against race conditions with per-request generation IDs.
+///   • Expose [currentAmplitudeDb] for the waveform widget.
+///   • Remain fully backward-compatible: manual mode still works through
+///     [VoiceAssistant] directly; continuous mode is opt-in.
+///
+/// This controller does NOT own the Flutter widget tree.  It is a plain
+/// [ChangeNotifier] registered in the Provider tree so that any widget can
+/// listen to state changes without coupling.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import 'services/ai_bridge_service.dart';
+import 'voice_assistant.dart';
+import 'voice_loop_config.dart';
+
+// ═══════════════════════════════════════════════════════════════════
+//  Voice loop state
+// ═══════════════════════════════════════════════════════════════════
+
+/// All possible states of the continuous voice conversation loop.
+///
+/// Transitions are enforced by [VoiceLoopController._transition].
+/// The only legal transition paths are documented on each value.
+enum VoiceLoopState {
+  /// Loop is inactive.  No microphone access, no network activity.
+  /// → [calibrating] (start continuous), [listening] (manual start)
+  idle,
+
+  /// Microphone is open, gathering baseline amplitude samples.
+  /// → [listening] (baseline established), [idle] (stopped)
+  calibrating,
+
+  /// Microphone is active and monitoring for speech above baseline.
+  /// → [userSpeaking] (amplitude above threshold), [idle] (stopped)
+  listening,
+
+  /// Speech detected — recording is in progress.
+  /// → [processingSTT] (silence detected / manual stop), [idle] (cancelled)
+  userSpeaking,
+
+  /// Audio has been sent to the backend for STT + AI processing.
+  /// Microphone is closed.
+  /// → [thinking] (STT complete, AI working), [error] (network failure)
+  processingSTT,
+
+  /// STT transcript received; waiting for AI reply from the backend.
+  /// (In the current backend architecture STT and AI are one call, so this
+  /// state is entered immediately after [processingSTT] and is brief unless
+  /// the backend separates the two stages in future.)
+  /// → [speaking] (reply received), [error] (AI failure)
+  thinking,
+
+  /// Kofi is playing TTS audio.  Barge-in monitoring is active.
+  /// → [listening] (TTS ended naturally), [interrupted] (barge-in),
+  ///   [idle] (stopped by user)
+  speaking,
+
+  /// A barge-in was detected.  TTS has been stopped; audio is settling.
+  /// → [userSpeaking] (mic re-opened after settle delay)
+  interrupted,
+
+  /// A recoverable error occurred.  Details in [lastError].
+  /// → [listening] (retry), [idle] (stopped)
+  error,
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Controller
+// ═══════════════════════════════════════════════════════════════════
+
+class VoiceLoopController extends ChangeNotifier {
+  VoiceLoopController({VoiceAssistantBase? assistant})
+    : _assistant = assistant ?? VoiceAssistant.instance;
+
+  final VoiceAssistantBase _assistant;
+
+  // ── Public state ──────────────────────────────────────────────────
+
+  VoiceLoopState get state => _state;
+  double get currentAmplitudeDb => _smoothedAmplitudeDb;
+  String? get lastError => _lastError;
+  String? get lastTranscript => _lastTranscript;
+  String? get lastResponse => _lastResponse;
+
+  /// True while the continuous conversation loop is running (even if
+  /// temporarily in [VoiceLoopState.speaking] or [VoiceLoopState.thinking]).
+  bool get isContinuousModeActive => _continuousModeActive;
+
+  // ── Private state ─────────────────────────────────────────────────
+
+  VoiceLoopState _state = VoiceLoopState.idle;
+  bool _continuousModeActive = false;
+  String? _lastError;
+  String? _lastTranscript;
+  String? _lastResponse;
+
+  // Amplitude / silence detection
+  double _smoothedAmplitudeDb = VoiceLoopConfig.waveformFloorDb;
+  double _baselineDb = VoiceLoopConfig.waveformFloorDb;
+  int _baselineSamplesCollected = 0;
+  double _baselineAccumulator = 0.0;
+  int _silenceConsecutiveMs = 0;
+  int _recordingElapsedMs = 0;
+  bool _speechHasStarted = false;
+
+  // Barge-in tracking
+  int _bargeInConfirmationCount = 0;
+  int _speakingElapsedMs = 0;
+
+  // Race-condition protection: each logical "request turn" gets a unique ID.
+  // Any async callback checks whether the ID still matches before acting.
+  int _currentGeneration = 0;
+
+  // Timers / subscriptions
+  StreamSubscription<double>? _amplitudeSub;
+  Timer? _maxRecordingTimer;
+  Timer? _speakingTickTimer;
+
+  // ── Public API ────────────────────────────────────────────────────
+
+  /// Start the continuous conversation loop.
+  ///
+  /// 1. Transitions to [VoiceLoopState.calibrating].
+  /// 2. Opens the microphone to gather a baseline.
+  /// 3. After [VoiceLoopConfig.baselineSampleCount] samples transitions to
+  ///    [VoiceLoopState.listening] and begins speech detection.
+  Future<void> startContinuousMode() async {
+    if (_continuousModeActive) return;
+    _continuousModeActive = true;
+    await _beginListenCycle(isFirstCycle: true);
+  }
+
+  /// Stop continuous mode and release resources.
+  Future<void> stopContinuousMode() async {
+    _continuousModeActive = false;
+    await _fullStop();
+    _transition(VoiceLoopState.idle);
+  }
+
+  /// Manually start a single voice turn (non-continuous / manual mode).
+  /// Compatible with the existing [VoiceAssistant]-direct usage.
+  Future<void> startManualRecording() async {
+    if (_state != VoiceLoopState.idle && _state != VoiceLoopState.error) {
+      return;
+    }
+    _incrementGeneration();
+    _resetTurnTracking();
+    try {
+      await _assistant.startListening();
+      _transition(VoiceLoopState.userSpeaking);
+      _startMaxRecordingTimer();
+      _startAmplitudeMonitor(forBargein: false);
+    } catch (e) {
+      _setError(e.toString());
+    }
+  }
+
+  /// Manually stop the current recording and submit for processing.
+  Future<void> stopManualRecording() async {
+    if (_state != VoiceLoopState.userSpeaking &&
+        _state != VoiceLoopState.listening) {
+      return;
+    }
+    await _submitRecording();
+  }
+
+  /// Cancel whatever is happening and return to idle.
+  Future<void> cancel() async {
+    _continuousModeActive = false;
+    await _fullStop();
+    _transition(VoiceLoopState.idle);
+  }
+
+  /// Interrupt Kofi while speaking (manual barge-in trigger).
+  /// Also called internally when amplitude-based barge-in is confirmed.
+  Future<void> interrupt() async {
+    if (_state != VoiceLoopState.speaking) return;
+    await _executeBargein();
+  }
+
+  /// Retry after an error.  Restarts the listen cycle if continuous mode
+  /// is still active, otherwise returns to idle.
+  Future<void> retryAfterError() async {
+    if (_state != VoiceLoopState.error) return;
+    if (_continuousModeActive) {
+      await _beginListenCycle();
+    } else {
+      _transition(VoiceLoopState.idle);
+    }
+  }
+
+  // ── Internal cycle ────────────────────────────────────────────────
+
+  /// Begin a new listen cycle (calibrating → listening).
+  Future<void> _beginListenCycle({bool isFirstCycle = false}) async {
+    _incrementGeneration();
+    if (isFirstCycle) {
+      _resetCalibration();
+    } else {
+      _resetTurnTracking();
+    }
+    _resetBargeInTracking();
+
+    // Stop any lingering playback before opening the mic.
+    await _assistant.stop();
+
+    if (isFirstCycle) {
+      _transition(VoiceLoopState.calibrating);
+    } else {
+      // Post-TTS settle: brief delay so the speaker cone stops vibrating and
+      // any room echo dissipates before the mic is active.
+      await Future<void>.delayed(
+        const Duration(milliseconds: VoiceLoopConfig.postTtsAudioSettleMs),
+      );
+      if (!_continuousModeActive) return; // stopped during delay
+    }
+
+    try {
+      await _assistant.startListening();
+    } catch (e) {
+      _setError('Microphone error: $e');
+      return;
+    }
+
+    if (!isFirstCycle) {
+      _transition(VoiceLoopState.listening);
+    }
+
+    _startAmplitudeMonitor(forBargein: false);
+    _startMaxRecordingTimer();
+  }
+
+  // ── Amplitude monitor ─────────────────────────────────────────────
+
+  /// Subscribe to the assistant's amplitude stream.
+  ///
+  /// [forBargein]: when true we are monitoring during TTS playback looking for
+  /// the user's voice to trigger an interrupt.  When false we are in
+  /// listening/userSpeaking state detecting speech and silence.
+  void _startAmplitudeMonitor({required bool forBargein}) {
+    _amplitudeSub?.cancel();
+    _amplitudeSub = _assistant.amplitudeStream.listen(
+      (db) {
+        if (forBargein) {
+          _onAmplitudeBargeinMode(db);
+        } else {
+          _onAmplitudeListenMode(db);
+        }
+      },
+      onError: (_) {}, // amplitude errors are non-fatal
+    );
+  }
+
+  void _stopAmplitudeMonitor() {
+    _amplitudeSub?.cancel();
+    _amplitudeSub = null;
+  }
+
+  // ── Amplitude handlers ────────────────────────────────────────────
+
+  void _onAmplitudeListenMode(double db) {
+    // Update EMA-smoothed amplitude for the waveform widget.
+    _smoothedAmplitudeDb = _ema(_smoothedAmplitudeDb, db);
+    notifyListeners(); // waveform reacts to every sample
+
+    _recordingElapsedMs += VoiceLoopConfig.amplitudePollingIntervalMs;
+
+    // Phase 1 — calibration: collect baseline samples.
+    if (_state == VoiceLoopState.calibrating ||
+        (_state == VoiceLoopState.listening &&
+            _baselineSamplesCollected < VoiceLoopConfig.baselineSampleCount)) {
+      _baselineAccumulator += db;
+      _baselineSamplesCollected++;
+
+      if (_baselineSamplesCollected >= VoiceLoopConfig.baselineSampleCount) {
+        _baselineDb =
+            _baselineAccumulator / VoiceLoopConfig.baselineSampleCount;
+        if (_state == VoiceLoopState.calibrating) {
+          _transition(VoiceLoopState.listening);
+        }
+      }
+      return; // don't attempt speech/silence detection during calibration
+    }
+
+    final threshold = _speechThreshold();
+
+    if (_state == VoiceLoopState.listening) {
+      // Waiting for speech to start.
+      if (_smoothedAmplitudeDb >= threshold) {
+        _speechHasStarted = true;
+        _silenceConsecutiveMs = 0;
+        _transition(VoiceLoopState.userSpeaking);
+      }
+      return;
+    }
+
+    if (_state == VoiceLoopState.userSpeaking) {
+      if (_smoothedAmplitudeDb < threshold) {
+        _silenceConsecutiveMs += VoiceLoopConfig.amplitudePollingIntervalMs;
+        if (_recordingElapsedMs >= VoiceLoopConfig.minRecordingDurationMs &&
+            _speechHasStarted &&
+            _silenceConsecutiveMs >= VoiceLoopConfig.endOfSpeechSilenceMs) {
+          // Sustained silence after speech — submit the utterance.
+          _maxRecordingTimer?.cancel();
+          _submitRecording(); // intentionally not awaited — async fire-and-forget with generation guard
+        }
+      } else {
+        _silenceConsecutiveMs = 0;
+        _speechHasStarted = true;
+      }
+    }
+  }
+
+  void _onAmplitudeBargeinMode(double db) {
+    _smoothedAmplitudeDb = _ema(_smoothedAmplitudeDb, db);
+    notifyListeners();
+
+    _speakingElapsedMs += VoiceLoopConfig.amplitudePollingIntervalMs;
+
+    if (_speakingElapsedMs < VoiceLoopConfig.bargeInMinSpeakingMs) {
+      return; // too early — ignore TTS start-up transient
+    }
+
+    final threshold = _speechThreshold();
+    if (_smoothedAmplitudeDb >= threshold) {
+      _bargeInConfirmationCount++;
+      if (_bargeInConfirmationCount >=
+          VoiceLoopConfig.bargeInConfirmationSamples) {
+        _executeBargein(); // intentionally not awaited
+      }
+    } else {
+      _bargeInConfirmationCount = 0;
+    }
+  }
+
+  // ── Speech threshold ──────────────────────────────────────────────
+
+  double _speechThreshold() {
+    final adaptive = _baselineDb + VoiceLoopConfig.speechStartMarginDb;
+    return adaptive > VoiceLoopConfig.minimumSpeechThresholdDb
+        ? adaptive
+        : VoiceLoopConfig.minimumSpeechThresholdDb;
+  }
+
+  // ── Submit recording ──────────────────────────────────────────────
+
+  Future<void> _submitRecording() async {
+    final generation = _currentGeneration;
+
+    _stopAmplitudeMonitor();
+    _maxRecordingTimer?.cancel();
+
+    if (_state != VoiceLoopState.userSpeaking &&
+        _state != VoiceLoopState.listening) {
+      return;
+    }
+
+    _transition(VoiceLoopState.processingSTT);
+
+    VoiceReply? reply;
+    String? errorMessage;
+
+    try {
+      // stopListening returns the transcript + AI reply in one call.
+      // We do NOT pass shouldSpeak=true here because we manage TTS ourselves
+      // to handle state transitions correctly after the reply arrives.
+      reply = await _assistant.stopListening(shouldSpeak: false);
+
+      if (!_isCurrentGeneration(generation)) return; // stale — discard
+
+      if (reply == null) {
+        errorMessage = 'I could not understand the recording. Please try again.';
+      }
+    } on AiBridgeException catch (e) {
+      if (!_isCurrentGeneration(generation)) return;
+      errorMessage = e.message;
+    } catch (e) {
+      if (!_isCurrentGeneration(generation)) return;
+      errorMessage = 'Something went wrong. Please try again.';
+    }
+
+    if (errorMessage != null) {
+      _setError(errorMessage);
+      // Keep the error visible briefly, then resume quickly in hands-free mode.
+      if (_continuousModeActive) {
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+        if (_isCurrentGeneration(generation) && _continuousModeActive) {
+          await _beginListenCycle();
+        }
+      }
+      return;
+    }
+
+    // STT succeeded — move to thinking state while we wait for any additional
+    // AI processing.  In the current backend the full reply is already in
+    // [reply], so we transition quickly.
+    _lastTranscript = reply!.transcript;
+    _transition(VoiceLoopState.thinking);
+
+    if (!_isCurrentGeneration(generation)) return;
+
+    final responseText = reply.reply.message.trim().isEmpty
+        ? 'I could not get a response. Please try again.'
+        : reply.reply.message;
+
+    _lastResponse = responseText;
+
+    await _speakResponse(responseText, generation: generation);
+  }
+
+  // ── TTS ───────────────────────────────────────────────────────────
+
+  Future<void> _speakResponse(
+    String text, {
+    required int generation,
+  }) async {
+    if (!_isCurrentGeneration(generation)) return;
+
+    _transition(VoiceLoopState.speaking);
+    _resetBargeInTracking();
+
+    // Keep the microphone open in a dedicated capture stream while Kofi speaks.
+    // The amplitude stream can then detect an actual user voice onset rather
+    // than guessing from playback state.
+    _startSpeakingTicker();
+    try {
+      await _assistant.startBargeInMonitor();
+      _startAmplitudeMonitor(forBargein: true);
+    } catch (_) {
+      // Barge-in is best effort; manual interrupt remains available.
+    }
+
+    // Register for TTS completion so we know when to restart listening.
+    _assistant.onTtsComplete = () {
+      if (!_isCurrentGeneration(generation)) return;
+      if (_state != VoiceLoopState.speaking) return;
+      _onTtsCompleted(generation);
+    };
+
+    try {
+      await _assistant.speak(text);
+    } catch (error) {
+      _stopAmplitudeMonitor();
+      await _assistant.stopBargeInMonitor();
+      _assistant.onTtsComplete = null;
+      if (_isCurrentGeneration(generation)) {
+        _setError('Voice playback failed: $error');
+      }
+      return;
+    }
+
+    // speak() returns immediately on some platforms (device TTS is async).
+    // _onTtsComplete callback handles the listening restart.
+    // However, if speak() throws or returns without scheduling the callback,
+    // we need to handle that here.
+  }
+
+  void _onTtsCompleted(int generation) {
+    _stopSpeakingTicker();
+    _stopAmplitudeMonitor();
+    _assistant.stopBargeInMonitor();
+    _assistant.onTtsComplete = null;
+
+    if (!_isCurrentGeneration(generation)) return;
+    if (_state != VoiceLoopState.speaking) return;
+
+    notifyListeners();
+
+    if (_continuousModeActive) {
+      // Return to listening automatically.
+      _beginListenCycle(); // fire-and-forget with generation guard
+    } else {
+      _transition(VoiceLoopState.idle);
+    }
+  }
+
+  // ── Barge-in ──────────────────────────────────────────────────────
+
+  Future<void> _executeBargein() async {
+    if (_state != VoiceLoopState.speaking) return;
+
+    _stopAmplitudeMonitor();
+    _stopSpeakingTicker();
+    _assistant.onTtsComplete = null;
+    _incrementGeneration(); // invalidate any pending speak callbacks
+
+    _transition(VoiceLoopState.interrupted);
+
+    // Stop only the speaker. Keep the microphone recorder alive so the words
+    // spoken during the interruption remain in the same audio turn.
+    await _assistant.stopPlayback(keepMicrophone: true);
+
+    // Give the room a very short settle window without throwing away the
+    // beginning of the user's turn.
+    await Future<void>.delayed(
+      const Duration(milliseconds: VoiceLoopConfig.bargeInSettleMs),
+    );
+
+    if (!_continuousModeActive && _state == VoiceLoopState.interrupted) {
+      try {
+        await _assistant.stopBargeInMonitor();
+      } catch (_) {}
+      _transition(VoiceLoopState.idle);
+      return;
+    }
+
+    _resetTurnTracking();
+    try {
+      await _assistant.promoteBargeInToRecording();
+      _transition(VoiceLoopState.userSpeaking);
+      _startAmplitudeMonitor(forBargein: false);
+      _startMaxRecordingTimer();
+      return;
+    } catch (_) {
+      // If the platform cannot promote the existing capture, fall back to a
+      // fresh recording rather than leaving the conversation broken.
+    }
+
+    try {
+      await _assistant.stopBargeInMonitor();
+      await _assistant.startListening();
+    } catch (e) {
+      _setError('Microphone error after interrupt: $e');
+      return;
+    }
+    _transition(VoiceLoopState.userSpeaking);
+    _startAmplitudeMonitor(forBargein: false);
+    _startMaxRecordingTimer();
+  }
+
+  // ── Full stop ─────────────────────────────────────────────────────
+
+  Future<void> _fullStop() async {
+    _incrementGeneration();
+    _stopAmplitudeMonitor();
+    _stopSpeakingTicker();
+    _maxRecordingTimer?.cancel();
+    _assistant.onTtsComplete = null;
+    await _assistant.stop();
+    await _assistant.cancelRecording();
+  }
+
+  // ── Timers ────────────────────────────────────────────────────────
+
+  void _startMaxRecordingTimer() {
+    _maxRecordingTimer?.cancel();
+    _maxRecordingTimer = Timer(
+      const Duration(milliseconds: VoiceLoopConfig.maxRecordingDurationMs),
+      () {
+        if (_state == VoiceLoopState.userSpeaking ||
+            _state == VoiceLoopState.listening) {
+          _submitRecording();
+        }
+      },
+    );
+  }
+
+  void _startSpeakingTicker() {
+    _speakingElapsedMs = 0;
+    _speakingTickTimer?.cancel();
+    _speakingTickTimer = Timer.periodic(
+      const Duration(
+        milliseconds: VoiceLoopConfig.amplitudePollingIntervalMs,
+      ),
+      (_) {
+        if (_state == VoiceLoopState.speaking) {
+          _speakingElapsedMs += VoiceLoopConfig.amplitudePollingIntervalMs;
+        } else {
+          _speakingTickTimer?.cancel();
+        }
+      },
+    );
+  }
+
+  void _stopSpeakingTicker() {
+    _speakingTickTimer?.cancel();
+    _speakingTickTimer = null;
+  }
+
+  // ── State transitions ─────────────────────────────────────────────
+
+  /// Transition to [next] if it is different from [_state].
+  /// All state changes go through here so notifications are consistent.
+  void _transition(VoiceLoopState next) {
+    if (_state == next) return;
+    _state = next;
+    if (next != VoiceLoopState.error) _lastError = null;
+    notifyListeners();
+  }
+
+  void _setError(String message) {
+    _lastError = message;
+    _transition(VoiceLoopState.error);
+  }
+
+  // ── Generation / race-condition protection ────────────────────────
+
+  void _incrementGeneration() {
+    _currentGeneration++;
+  }
+
+  bool _isCurrentGeneration(int generation) =>
+      generation == _currentGeneration;
+
+  // ── Reset helpers ─────────────────────────────────────────────────
+
+  void _resetCalibration() {
+    _smoothedAmplitudeDb = VoiceLoopConfig.waveformFloorDb;
+    _baselineDb = VoiceLoopConfig.waveformFloorDb;
+    _baselineSamplesCollected = 0;
+    _baselineAccumulator = 0.0;
+    _silenceConsecutiveMs = 0;
+    _recordingElapsedMs = 0;
+    _speechHasStarted = false;
+  }
+
+  void _resetTurnTracking() {
+    _smoothedAmplitudeDb = VoiceLoopConfig.waveformFloorDb;
+    _silenceConsecutiveMs = 0;
+    _recordingElapsedMs = 0;
+    _speechHasStarted = false;
+  }
+
+  void _resetBargeInTracking() {
+    _bargeInConfirmationCount = 0;
+    _speakingElapsedMs = 0;
+  }
+
+  // ── Math helpers ──────────────────────────────────────────────────
+
+  double _ema(double previous, double current) =>
+      VoiceLoopConfig.amplitudeEmaAlpha * current +
+      (1.0 - VoiceLoopConfig.amplitudeEmaAlpha) * previous;
+
+  // ── ChangeNotifier dispose ────────────────────────────────────────
+
+  @override
+  Future<void> dispose() async {
+    await _fullStop();
+    super.dispose();
+  }
+
+  // ── Test helpers (package-private) ───────────────────────────────
+
+  @visibleForTesting
+  double get baselineDb => _baselineDb;
+
+  @visibleForTesting
+  int get baselineSamplesCollected => _baselineSamplesCollected;
+
+  @visibleForTesting
+  int get silenceConsecutiveMs => _silenceConsecutiveMs;
+
+  @visibleForTesting
+  bool get speechHasStarted => _speechHasStarted;
+
+  @visibleForTesting
+  int get currentGeneration => _currentGeneration;
+
+  @visibleForTesting
+  int get bargeInConfirmationCount => _bargeInConfirmationCount;
+
+  @visibleForTesting
+  // ignore: use_setters_to_change_properties
+  void injectAmplitudeSample(double db) {
+    _onAmplitudeListenMode(db);
+  }
+
+  @visibleForTesting
+  // ignore: use_setters_to_change_properties
+  void injectBargeinSample(double db) {
+    _onAmplitudeBargeinMode(db);
+  }
+
+  @visibleForTesting
+  void forceState(VoiceLoopState s) => _transition(s);
+
+  @visibleForTesting
+  void forceSpeakingElapsed(int ms) => _speakingElapsedMs = ms;
+
+  @visibleForTesting
+  void forceRecordingElapsed(int ms) => _recordingElapsedMs = ms;
+
+  @visibleForTesting
+  void forceBaselineEstablished(double db) {
+    _baselineDb = db;
+    _baselineSamplesCollected = VoiceLoopConfig.baselineSampleCount;
+  }
+}
+
+=== VOICE_ASSISTANT.DART ===
+import 'dart:async';
+import 'dart:io';
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
+
+import 'services/ai_bridge_service.dart';
+import 'services/browser_speech.dart';
+import 'services/ghanaian_text_normalizer.dart';
+import 'voice_loop_config.dart';
+import 'voice_preferences.dart';
+
+/// VoiceAssistantBase — abstract interface consumed by [VoiceLoopController].
+abstract class VoiceAssistantBase {
+  Stream<double> get amplitudeStream;
+  bool get isRecording;
+  bool get isPlaying;
+  String get selectedLanguage;
+  VoicePreferences get voicePrefs;
+
+  void Function()? onTtsComplete;
+
+  Future<void> startListening();
+  Future<VoiceReply?> stopListening({bool shouldSpeak});
+  Future<void> cancelRecording();
+  Future<void> startBargeInMonitor();
+  Future<void> stopBargeInMonitor();
+  Future<void> stop();
+  Future<void> promoteBargeInToRecording();
+  Future<void> stopPlayback({bool keepMicrophone = false});
+  Future<void> speak(String text);
+  Future<void> dispose();
+}
+
+class VoiceAssistant implements VoiceAssistantBase {
+  VoiceAssistant._() {
+    _initAudioPlayerListeners();
+  }
+
+  static final VoiceAssistant instance = VoiceAssistant._();
+
+  final AudioPlayer _audioPlayer = AudioPlayer();
+  final AudioRecorder _recorder = AudioRecorder();
+  final GHarvestAiBridge _ai = GHarvestAiBridge();
+
+  // In-memory LRU cache for instant playback of repeated phrases
+  final Map<String, Uint8List> _ttsCache = <String, Uint8List>{};
+  static const int _maxCacheEntries = 40;
+
+  String _selectedLanguage = 'en-GH';
+  String? _conversationId;
+  String? _recordingPath;
+  bool _muted = false;
+  bool _recording = false;
+  bool _ttsPlaying = false;
+  bool _bargeInMonitoring = false;
+  String? _bargeInPath;
+  VoicePreferences _voicePrefs = const VoicePreferences();
+
+  // Incremented whenever playback is stopped/interrupted to abort queued chunks
+  int _speakGeneration = 0;
+
+  @override
+  void Function()? onTtsComplete;
+
+  bool get muted => _muted;
+
+  @override
+  bool get isRecording => _recording;
+
+  @override
+  bool get isPlaying => _ttsPlaying;
+
+  @override
+  String get selectedLanguage => _selectedLanguage;
+
+  @override
+  VoicePreferences get voicePrefs => _voicePrefs;
+
+  bool get supportsTwi => true;
+
+  @override
+  Stream<double> get amplitudeStream => _recorder
+      .onAmplitudeChanged(
+        const Duration(
+          milliseconds: VoiceLoopConfig.amplitudePollingIntervalMs,
+        ),
+      )
+      .map((amp) => amp.current)
+      .handleError((_) {});
+
+  void _initAudioPlayerListeners() {
+    _audioPlayer.onPlayerStateChanged.listen((playerState) {
+      if (playerState == PlayerState.playing) {
+        _ttsPlaying = true;
+      }
+    });
+  }
+
+  Future<void> setLanguage(String language) async {
+    _selectedLanguage = language;
+  }
+
+  Future<String> askText(String prompt, {bool shouldSpeak = false}) async {
+    final cleaned = prompt.trim();
+    if (cleaned.isEmpty) return '';
+    String answer;
+    try {
+      final result = await _ai.chat(
+        message: cleaned,
+        language: _selectedLanguage,
+        conversationId: _conversationId,
+      );
+      answer = result.message.trim();
+      if (answer.isEmpty) {
+        throw const AiBridgeException('Kofi returned an empty response.');
+      }
+      _conversationId = result.conversationId ?? _conversationId;
+    } catch (_) {
+      answer = localAssistantAnswer(cleaned, language: _selectedLanguage);
+    }
+    if (shouldSpeak) await speak(answer);
+    return answer;
+  }
+
+  @override
+  Future<void> startListening() async {
+    if (_recording) return;
+    if (!await _recorder.hasPermission()) {
+      throw const AiBridgeException('Microphone permission was not granted.');
+    }
+    if (kIsWeb) {
+      _recordingPath = 'gharvest_voice.wav';
+    } else {
+      final dir = await getTemporaryDirectory();
+      _recordingPath = path.join(
+        dir.path,
+        'gharvest_voice_${DateTime.now().millisecondsSinceEpoch}.m4a',
+      );
+    }
+    await _recorder.start(
+      RecordConfig(
+        encoder: kIsWeb ? AudioEncoder.wav : AudioEncoder.aacLc,
+        sampleRate: 16000,
+        numChannels: 1,
+        bitRate: 48000,
+      ),
+      path: _recordingPath!,
+    );
+    _recording = true;
+  }
+
+  @override
+  Future<void> startBargeInMonitor() async {
+    if (_bargeInMonitoring || _recording) return;
+    if (!await _recorder.hasPermission()) return;
+
+    final dir = kIsWeb ? null : await getTemporaryDirectory();
+    _bargeInPath = kIsWeb
+        ? 'gharvest_bargein.wav'
+        : path.join(
+            dir!.path,
+            'gharvest_bargein_${DateTime.now().millisecondsSinceEpoch}.m4a',
+          );
+    try {
+      await _recorder.start(
+        RecordConfig(
+          encoder: kIsWeb ? AudioEncoder.wav : AudioEncoder.aacLc,
+          sampleRate: 16000,
+          numChannels: 1,
+          bitRate: 48000,
+        ),
+        path: _bargeInPath!,
+      );
+      _bargeInMonitoring = true;
+    } catch (_) {
+      _bargeInMonitoring = false;
+      _bargeInPath = null;
+    }
+  }
+
+  @override
+  Future<void> stopBargeInMonitor() async {
+    if (!_bargeInMonitoring) return;
+    _bargeInMonitoring = false;
+    try {
+      final recorded = await _recorder.stop();
+      if (!kIsWeb && recorded != null && recorded.isNotEmpty) {
+        try {
+          await File(recorded).delete();
+        } catch (_) {}
+      }
+    } catch (_) {}
+    _bargeInPath = null;
+  }
+
+  @override
+  Future<void> promoteBargeInToRecording() async {
+    if (!_bargeInMonitoring || _bargeInPath == null) {
+      throw const AiBridgeException(
+        'No active voice interruption is available.',
+      );
+    }
+    _bargeInMonitoring = false;
+    _recording = true;
+    _recordingPath = _bargeInPath;
+    _bargeInPath = null;
+  }
+
+  @override
+  Future<VoiceReply?> stopListening({bool shouldSpeak = false}) async {
+    if (!_recording) return null;
+    final recorded = await _recorder.stop();
+    _recording = false;
+    if (recorded == null || recorded.isEmpty) return null;
+
+    if (kIsWeb) {
+      final reply = await _ai.voiceFromRecordingUrl(
+        recordingUrl: recorded,
+        language: _selectedLanguage,
+        conversationId: _conversationId,
+      );
+      _conversationId = reply.conversationId ?? _conversationId;
+      if (reply.detectedLanguage != null &&
+          reply.detectedLanguage!.isNotEmpty) {
+        _selectedLanguage = reply.detectedLanguage!;
+      }
+      if (shouldSpeak) await speak(reply.reply.message);
+      return reply;
+    }
+
+    final file = File(recorded);
+    try {
+      if (!await file.exists() || await file.length() == 0) {
+        throw const AiBridgeException('The recording was empty.');
+      }
+      final reply = await _ai.voice(
+        audioFile: file,
+        language: _selectedLanguage,
+        conversationId: _conversationId,
+      );
+      _conversationId = reply.conversationId ?? _conversationId;
+      if (reply.detectedLanguage != null &&
+          reply.detectedLanguage!.isNotEmpty) {
+        _selectedLanguage = reply.detectedLanguage!;
+      }
+      if (shouldSpeak) await speak(reply.reply.message);
+      return reply;
+    } catch (error) {
+      if (error is AiBridgeException) rethrow;
+      throw AiBridgeException('Voice request failed: $error');
+    } finally {
+      try {
+        await file.delete();
+      } catch (_) {}
+      _recordingPath = null;
+    }
+  }
+
+  @override
+  Future<void> cancelRecording() async {
+    if (!_recording) return;
+    try {
+      await _recorder.stop();
+    } catch (_) {}
+    _recording = false;
+    final recorded = _recordingPath;
+    _recordingPath = null;
+    if (recorded != null) {
+      try {
+        await File(recorded).delete();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> setMuted(bool value) async {
+    _muted = value;
+    if (value) {
+      _speakGeneration++;
+      _ttsPlaying = false;
+      if (kIsWeb) cancelBrowserSpeech();
+      await _audioPlayer.stop();
+    }
+  }
+
+  Future<void> loadPreferences() async {
+    _voicePrefs = await VoicePreferences.load();
+    if (_voicePrefs.defaultLanguage.isNotEmpty) {
+      _selectedLanguage = _voicePrefs.defaultLanguage;
+    }
+  }
+
+  Future<void> savePreferences(VoicePreferences prefs) async {
+    _voicePrefs = prefs;
+    await prefs.save();
+    if (prefs.defaultLanguage.isNotEmpty) {
+      _selectedLanguage = prefs.defaultLanguage;
+      await setLanguage(prefs.defaultLanguage);
+    }
+  }
+
+  Future<void> toggleMute() => setMuted(!_muted);
+
+  /// Splits text into short natural chunks so chunk 1 plays immediately
+  /// while chunk 2+ synthesize in parallel in the background.
+  List<String> _splitIntoChunks(String text) {
+    final sentences = text
+        .split(RegExp(r'(?<=[.!?])\s+'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (sentences.length <= 1) return sentences;
+
+    // Merge tiny fragments (< 25 chars) with the next sentence to reduce HTTP calls
+    final merged = <String>[];
+    var buffer = '';
+    for (final sentence in sentences) {
+      if (buffer.isEmpty) {
+        buffer = sentence;
+      } else if (buffer.length < 25) {
+        buffer = '$buffer $sentence';
+      } else {
+        merged.add(buffer);
+        buffer = sentence;
+      }
+    }
+    if (buffer.isNotEmpty) merged.add(buffer);
+    return merged;
+  }
+
+  Future<Uint8List> _fetchOrCacheChunk({
+    required String chunk,
+    required String language,
+    required bool isCodeSwitch,
+  }) async {
+    final dialect = language == 'tw' ? 'asante' : null;
+    final cacheKey = '$language|${dialect ?? ''}|$isCodeSwitch|$chunk';
+    final cached = _ttsCache[cacheKey];
+    if (cached != null) return cached;
+
+    final audio = await _ai.tts(
+      text: chunk,
+      language: language,
+      mixed: isCodeSwitch,
+      dialect: dialect,
+      speed: 1.15,
+    );
+
+    if (_ttsCache.length >= _maxCacheEntries) {
+      _ttsCache.remove(_ttsCache.keys.first);
+    }
+    _ttsCache[cacheKey] = audio.bytes;
+    return audio.bytes;
+  }
+
+  Future<void> _playBytesAndWait(Uint8List bytes, int generation) async {
+    if (_muted || generation != _speakGeneration) return;
+    await _audioPlayer.stop();
+    if (_muted || generation != _speakGeneration) return;
+
+    final completer = Completer<void>();
+    late StreamSubscription<void> completeSub;
+    late StreamSubscription<PlayerState> stateSub;
+
+    void finish() {
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+    }
+
+    completeSub = _audioPlayer.onPlayerComplete.listen((_) => finish());
+    stateSub = _audioPlayer.onPlayerStateChanged.listen((state) {
+      if (state == PlayerState.stopped || state == PlayerState.completed) {
+        finish();
+      }
+    });
+
+    try {
+      await _audioPlayer.play(BytesSource(bytes, mimeType: 'audio/wav'));
+      await completer.future.timeout(
+        const Duration(seconds: 60),
+        onTimeout: () =>
+            throw TimeoutException('Audio playback did not complete.'),
+      );
+    } finally {
+      await completeSub.cancel();
+      await stateSub.cancel();
+    }
+  }
+
+  @override
+  Future<void> speak(String text) async {
+    final rawText = text.trim();
+    if (rawText.isEmpty || _muted) return;
+
+    final generation = ++_speakGeneration;
+    final language = _selectedLanguage;
+
+    final normalizedText = GhanaianTextNormalizer.normalize(
+      rawText,
+      languageCode: language,
+    );
+
+    _ttsPlaying = true;
+
+    final isCodeSwitch =
+        _voicePrefs.mode == VoiceInteractionMode.mixed ||
+        (normalizedText.contains('[') && language == 'tw');
+
+    final chunks = _splitIntoChunks(normalizedText);
+    if (chunks.isEmpty) {
+      _ttsPlaying = false;
+      return;
+    }
+
+    try {
+      final useBrowserSpeech = kIsWeb && language != 'tw';
+      Future<Uint8List>? nextFuture = useBrowserSpeech
+          ? null
+          : _fetchOrCacheChunk(
+              chunk: chunks[0],
+              language: language,
+              isCodeSwitch: isCodeSwitch,
+            );
+
+      for (var i = 0; i < chunks.length; i++) {
+        if (_muted || generation != _speakGeneration) return;
+        if (useBrowserSpeech) {
+          await speakWithBrowserSpeech(chunks[i], language: language);
+          continue;
+        }
+
+        Uint8List currentBytes;
+        try {
+          currentBytes = await nextFuture!;
+        } catch (error) {
+          if (!kIsWeb || _muted || generation != _speakGeneration) rethrow;
+          await speakWithBrowserSpeech(chunks[i], language: language);
+          nextFuture = i + 1 < chunks.length
+              ? _fetchOrCacheChunk(
+                  chunk: chunks[i + 1],
+                  language: language,
+                  isCodeSwitch: isCodeSwitch,
+                )
+              : null;
+          continue;
+        }
+
+        nextFuture = i + 1 < chunks.length
+            ? _fetchOrCacheChunk(
+                chunk: chunks[i + 1],
+                language: language,
+                isCodeSwitch: isCodeSwitch,
+              )
+            : null;
+        if (_muted || generation != _speakGeneration) return;
+
+        try {
+          await _playBytesAndWait(currentBytes, generation);
+        } catch (error) {
+          if (!kIsWeb || _muted || generation != _speakGeneration) rethrow;
+          await _audioPlayer.stop();
+          await speakWithBrowserSpeech(chunks[i], language: language);
+        }
+      }
+
+      if (generation == _speakGeneration) {
+        _ttsPlaying = false;
+        onTtsComplete?.call();
+      }
+    } catch (error) {
+      if (generation == _speakGeneration) {
+        _ttsPlaying = false;
+      }
+      throw AiBridgeException('Kasa TTS failed: $error');
+    }
+  }
+
+  @override
+  Future<void> stopPlayback({bool keepMicrophone = false}) async {
+    _speakGeneration++;
+    onTtsComplete = null;
+    _ttsPlaying = false;
+    if (kIsWeb) cancelBrowserSpeech();
+    if (!keepMicrophone) {
+      await stopBargeInMonitor();
+    }
+    await _audioPlayer.stop();
+  }
+
+  @override
+  Future<void> stop() async {
+    await stopPlayback();
+  }
+
+  @override
+  Future<void> dispose() async {
+    _speakGeneration++;
+    onTtsComplete = null;
+    await stopBargeInMonitor();
+    await cancelRecording();
+    await _audioPlayer.dispose();
+    _recorder.dispose();
+    _ai.dispose();
+  }
+}
+
+=== AI_BRIDGE_SERVICE.DART ===
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'audio_object_url.dart';
+
+class AiBridgeException implements Exception {
+  const AiBridgeException(this.message, {this.statusCode});
+  final String message;
+  final int? statusCode;
+  @override
+  String toString() => message;
+}
+
+class AiReply {
+  const AiReply({
+    required this.message,
+    this.language,
+    this.toolUsed,
+    this.dataQuality,
+    this.conversationId,
+  });
+  final String message;
+  final String? conversationId;
+  final String? language;
+  final String? toolUsed;
+  final String? dataQuality;
+
+  factory AiReply.fromJson(Map<String, dynamic> json) => AiReply(
+    message: json['message']?.toString() ?? '',
+    language: json['language']?.toString(),
+    toolUsed: json['tool_used']?.toString(),
+    dataQuality: json['data_quality']?.toString(),
+    conversationId: json['conversation_id']?.toString(),
+  );
+}
+
+class VoiceReply {
+  const VoiceReply({
+    required this.transcript,
+    required this.reply,
+    this.conversationId,
+    this.detectedLanguage,
+  });
+  final String transcript;
+  final AiReply reply;
+  final String? conversationId;
+  final String? detectedLanguage;
+}
+
+class TtsAudio {
+  const TtsAudio({
+    required this.bytes,
+    required this.provider,
+    this.dialect,
+    this.voice,
+  });
+
+  final Uint8List bytes;
+  final String provider;
+  final String? dialect;
+  final String? voice;
+}
+
+const _aiBackendUrlFromBuild = String.fromEnvironment(
+  'GHarvest_AI_BACKEND_URL',
+);
+const _documentedAiBackendUrlFromBuild = String.fromEnvironment(
+  'GHARVEST_AI_BACKEND_URL',
+);
+const _gHarvestBackendUrlFromBuild = String.fromEnvironment(
+  'GHarvest_BACKEND_URL',
+);
+const _legacyBackendUrlFromBuild = String.fromEnvironment(
+  'GHarvest_BACKEND_URL',
+);
+
+String resolveConfiguredBaseUrl({
+  String aiBackend = _aiBackendUrlFromBuild,
+  String documentedAiBackend = _documentedAiBackendUrlFromBuild,
+  String legacyBackend = _legacyBackendUrlFromBuild,
+  String gHarvestBackend = _gHarvestBackendUrlFromBuild,
+}) {
+  final configured =
+      (documentedAiBackend.isNotEmpty
+              ? documentedAiBackend
+              : aiBackend.isNotEmpty
+              ? aiBackend
+              : legacyBackend.isNotEmpty
+              ? legacyBackend
+              : gHarvestBackend)
+          .trim();
+  if (configured.isEmpty) return '';
+  return configured.replaceFirst(RegExp(r'/+$'), '');
+}
+
+class GHarvestAiBridge {
+  GHarvestAiBridge({http.Client? client}) : _client = client ?? http.Client();
+
+  final http.Client _client;
+  String? _clientId;
+  Future<String>? _clientIdFuture;
+
+  static const _clientIdKey = 'gharvest_ai_client_id';
+
+  String get baseUrl {
+    final configured = resolveConfiguredBaseUrl();
+    if (configured.isNotEmpty) return configured;
+    if (kIsWeb) return 'http://127.0.0.1:8000';
+    return Platform.isAndroid
+        ? 'http://10.0.2.2:8000'
+        : 'http://127.0.0.1:8000';
+  }
+
+  Future<String> _getClientId() {
+    final cached = _clientId;
+    if (cached != null) return Future.value(cached);
+    return _clientIdFuture ??= () async {
+      final prefs = await SharedPreferences.getInstance();
+      var id = prefs.getString(_clientIdKey);
+      if (id == null || id.isEmpty) {
+        id = 'gh_${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+        await prefs.setString(_clientIdKey, id);
+      }
+      _clientId = id;
+      return id;
+    }();
+  }
+
+  Future<Map<String, String>> _headers({bool json = false}) async => {
+    'Accept': 'application/json',
+    if (json) 'Content-Type': 'application/json',
+    'X-Client-ID': await _getClientId(),
+  };
+
+  Future<AiReply> chat({
+    required String message,
+    required String language,
+    String? conversationId,
+    double? latitude,
+    double? longitude,
+  }) async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/v1/ai/chat'),
+          headers: await _headers(json: true),
+          body: jsonEncode({
+            'message': message,
+            'language': language,
+            'conversation_id': conversationId,
+            'latitude': latitude,
+            'longitude': longitude,
+          }),
+        )
+        .timeout(const Duration(seconds: 10));
+    return AiReply.fromJson(_decode(response));
+  }
+
+  Future<Map<String, String>> suggestListingFromPhoto(
+    Uint8List imageBytes,
+  ) async {
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/v1/produce/suggest-from-photo'),
+    );
+    request.headers.addAll({
+      'Accept': 'application/json',
+      'X-Client-ID': await _getClientId(),
+    });
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'image',
+        imageBytes,
+        filename: 'produce.jpg',
+      ),
+    );
+    final response = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 25));
+    final decoded = _decode(await http.Response.fromStream(response));
+    return {
+      'crop': decoded['crop']?.toString() ?? '',
+      'category': decoded['category']?.toString() ?? 'staples',
+      'description': decoded['description']?.toString() ?? '',
+    };
+  }
+
+  Future<Map<String, dynamic>> publishListing({
+    required String farmerName,
+    required String crop,
+    required String category,
+    required String description,
+    required double quantity,
+    required String unit,
+    required double askingPrice,
+    required String market,
+    double? latitude,
+    double? longitude,
+  }) async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/v1/produce/listings'),
+          headers: await _headers(json: true),
+          body: jsonEncode({
+            'farmer_name': farmerName,
+            'crop': crop,
+            'category': category,
+            'description': description,
+            'quantity': quantity,
+            'unit': unit,
+            'asking_price': askingPrice,
+            'market': market,
+            'latitude': latitude,
+            'longitude': longitude,
+          }),
+        )
+        .timeout(const Duration(seconds: 10));
+    return _decode(response);
+  }
+
+  Future<Map<String, dynamic>> listListings() async {
+    final response = await _client
+        .get(
+          Uri.parse('$baseUrl/api/v1/produce/listings'),
+          headers: await _headers(),
+        )
+        .timeout(const Duration(seconds: 10));
+    return _decode(response);
+  }
+
+  Future<Map<String, dynamic>> listOrders() async {
+    final response = await _client
+        .get(Uri.parse('$baseUrl/api/v1/orders'), headers: await _headers())
+        .timeout(const Duration(seconds: 10));
+    return _decode(response);
+  }
+
+  Future<VoiceReply> voice({
+    required File audioFile,
+    required String language,
+    String? conversationId,
+  }) async {
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/v1/ai/voice'),
+    );
+    request.headers.addAll({
+      'Accept': 'application/json',
+      'X-Client-ID': await _getClientId(),
+    });
+    request.fields['language'] = language;
+    if (conversationId != null) {
+      request.fields['conversation_id'] = conversationId;
+    }
+    request.files.add(
+      await http.MultipartFile.fromPath('audio', audioFile.path),
+    );
+
+    final response = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 25));
+    final decoded = _decode(await http.Response.fromStream(response));
+    final ai = decoded['ai'];
+    if (ai is! Map) {
+      throw const AiBridgeException(
+        'GHarvest returned an incomplete voice response.',
+      );
+    }
+    return VoiceReply(
+      transcript: decoded['transcript']?.toString() ?? '',
+      reply: AiReply.fromJson(Map<String, dynamic>.from(ai)),
+      conversationId: ai['conversation_id']?.toString(),
+      detectedLanguage:
+          decoded['detected_language']?.toString() ??
+          ai['language']?.toString(),
+    );
+  }
+
+  Future<VoiceReply> voiceFromRecordingUrl({
+    required String recordingUrl,
+    required String language,
+    String? conversationId,
+  }) async {
+    try {
+      final recording = await http.get(Uri.parse(recordingUrl));
+      if (recording.statusCode < 200 || recording.statusCode >= 300) {
+        throw const AiBridgeException(
+          'The browser recording could not be read.',
+        );
+      }
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('$baseUrl/api/v1/ai/voice'),
+      );
+      request.headers.addAll({
+        'Accept': 'application/json',
+        'X-Client-ID': await _getClientId(),
+      });
+      request.fields['language'] = language;
+      if (conversationId != null) {
+        request.fields['conversation_id'] = conversationId;
+      }
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'audio',
+          recording.bodyBytes,
+          filename: 'gharvest_voice.wav',
+        ),
+      );
+      final response = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 25));
+      final decoded = _decode(await http.Response.fromStream(response));
+      final ai = decoded['ai'];
+      if (ai is! Map) {
+        throw const AiBridgeException(
+          'GHarvest returned an incomplete voice response.',
+        );
+      }
+      return VoiceReply(
+        transcript: decoded['transcript']?.toString() ?? '',
+        reply: AiReply.fromJson(Map<String, dynamic>.from(ai)),
+        conversationId: ai['conversation_id']?.toString(),
+        detectedLanguage:
+            decoded['detected_language']?.toString() ??
+            ai['language']?.toString(),
+      );
+    } finally {
+      if (recordingUrl.startsWith('blob:')) {
+        revokeAudioObjectUrl(recordingUrl);
+      }
+    }
+  }
+
+  Future<TtsAudio> tts({
+    required String text,
+    required String language,
+    bool mixed = false,
+    String? dialect,
+    String? provider,
+    String? voice,
+    double speed = 1.10,
+  }) async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/v1/ai/tts'),
+          headers: await _headers(json: true),
+          body: jsonEncode(
+            {
+              'text': text,
+              'language': language,
+              'mixed': mixed,
+              // dialect: allows backend to route Asante vs Akuapem Twi correctly.
+              // provider: selects the configured backend speech provider.
+              // voice: optional provider-specific voice override.
+              // Null values are omitted by the null-aware map entry syntax.
+              'dialect': dialect,
+              'provider': provider,
+              'voice': voice,
+              'speed': speed,
+            }..removeWhere((_, v) => v == null),
+          ),
+        )
+        .timeout(const Duration(seconds: 20));
+    final decoded = _decode(response);
+    final encoded = decoded['audio_base64']?.toString();
+    if (encoded == null || encoded.isEmpty) {
+      throw const AiBridgeException('Kofi returned empty speech audio.');
+    }
+    try {
+      return TtsAudio(
+        bytes: Uint8List.fromList(base64Decode(encoded)),
+        provider: decoded['provider']?.toString() ?? 'backend',
+        dialect: decoded['dialect']?.toString(),
+        voice: decoded['voice']?.toString(),
+      );
+    } catch (_) {
+      throw const AiBridgeException('Kofi returned invalid speech audio.');
+    }
+  }
+
+  Map<String, dynamic> _decode(http.Response response) {
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      var message = 'Kofi could not complete that request.';
+      try {
+        final body = jsonDecode(response.body);
+        if (body is Map<String, dynamic> && body['detail'] != null) {
+          message = body['detail'].toString();
+        }
+      } catch (_) {}
+      throw AiBridgeException(message, statusCode: response.statusCode);
+    }
+    try {
+      final body = jsonDecode(response.body);
+      if (body is! Map) {
+        throw const AiBridgeException('Kofi returned an invalid response.');
+      }
+      return Map<String, dynamic>.from(body);
+    } on AiBridgeException {
+      rethrow;
+    } catch (_) {
+      throw const AiBridgeException('Kofi returned unreadable data.');
+    }
+  }
+
+  void dispose() => _client.close();
+}
+
+String localAssistantAnswer(String rawPrompt, {String language = 'en-GH'}) {
+  final prompt = rawPrompt.trim().toLowerCase();
+  final twi = language == 'tw';
+  if (prompt.isEmpty) {
+    return twi
+        ? 'Meka wo ase. Ka asɛm a wopɛ sɛ meboa wo mu.'
+        : 'Tell me what you need help with.';
+  }
+  if (RegExp(r'\b(price|prices|market|cost|sika|boɔ|bo)\b').hasMatch(prompt)) {
+    return twi
+        ? 'Mɛboa wo ahwehwɛ gua so boɔ. Ma me nnɔbae no ne beae a wopɛ sɛ wobisa ho.'
+        : 'I can help check a market price. Tell me the crop and the market or location.';
+  }
+  if (RegExp(
+    r'\b(buyer|buyers|tɔfo|tɔfoɔ|sell|sale|bɛtɔn)\b',
+  ).hasMatch(prompt)) {
+    return twi
+        ? 'Sɛ wopɛ ɔtɔfo a, ka nnɔbae no ne dodow a wowɔ. Mɛboa wo ahwehwɛ wɔn.'
+        : 'I can help you find buyers. Tell me the crop, quantity and your location.';
+  }
+  if (RegExp(
+    r'\b(transport|truck|rider|driver|lorry|delivery|kwan)\b',
+  ).hasMatch(prompt)) {
+    return twi
+        ? 'Ma me nkwanta beae, baabi a wobɛkɔ, ne nnɔbae dodow. Mɛboa wo ahwehwɛ akwantuo ne boɔ.'
+        : 'For transport, give me the pickup, destination, produce and quantity. I will help compare the available options.';
+  }
+  if (RegExp(r'\b(weather|rain|rainfall|wiase|nsuo)\b').hasMatch(prompt)) {
+    return twi
+        ? 'Ka wo kurow anaa mfuw beae no na mɛboa wo ahwehwɛ wim tebea.'
+        : 'Tell me the farm or town and I can help check the weather.';
+  }
+  if (RegExp(
+    r'\b(disease|pest|leaf|yellow|plant|crop|yare|mmoawa)\b',
+  ).hasMatch(prompt)) {
+    return twi
+        ? 'Fa mfuw no ho nsɛm anaa ahaban no foto ma Kofi. Yɛbɛhwɛ no yie na yɛmma wo afotu a ɛbɛyɛ adwuma.'
+        : 'You can send a plant photo or describe the symptoms. I will separate likely causes from what still needs field confirmation.';
+  }
+  if (RegExp(r'\b(order|delivery|package|deɛ|shipment)\b').hasMatch(prompt)) {
+    return twi
+        ? 'Mɛboa wo ahwɛ wo nhyehyɛe. Ma me order no nɔma sɛ wowɔ bi.'
+        : 'I can help check an order. Give me the order number or open Orders in GHarvest.';
+  }
+  return twi
+      ? 'Mete wo. Ka sɛ wopɛ sɛ meboa wo wɔ gua, tɔn, akwantuo, wim tebea, anaa nnɔbae ho.'
+      : 'I can help with farming, market prices, buyers, transport, weather, orders and plant problems. Tell me what you need, in simple words.';
+}
+
+=== AI_NAVIGATION_PANEL.DART ===
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../voice_assistant.dart';
+import '../state/theme_controller.dart';
+
+/// A persistent, collapsible AI navigation panel that slides in from the right.
+/// Like WhatsApp Web's sidebar - always accessible, not fullscreen.
+class AINavigationPanel extends StatefulWidget {
+  const AINavigationPanel({
+    super.key,
+    required this.onNavigate,
+    required this.onControlSetting,
+    this.initialExpanded = false,
+  });
+
+  /// Called when the AI should navigate to a specific screen/tab
+  final Future<void> Function(AppNavigationTarget target) onNavigate;
+
+  /// Called when the AI should control a setting
+  final Future<void> Function(AppSetting setting, dynamic value) onControlSetting;
+
+  /// Whether the panel starts expanded
+  final bool initialExpanded;
+
+  @override
+  State<AINavigationPanel> createState() => _AINavigationPanelState();
+}
+
+class _AINavigationPanelState extends State<AINavigationPanel>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _animationController;
+  late final Animation<double> _widthAnimation;
+  late final Animation<double> _opacityAnimation;
+
+  bool _isExpanded = false;
+  bool _isAnimating = false;
+  final TextEditingController _textController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+
+  final List<AIMessage> _messages = [];
+  String _statusText = 'Ready';
+  bool _isProcessing = false;
+
+  // Quick action targets for instant navigation
+  static const List<QuickAction> _quickActions = [
+    QuickAction(
+      icon: Icons.dashboard_rounded,
+      label: 'Home',
+      target: AppNavigationTarget.home,
+      tooltip: 'Go to Home dashboard',
+    ),
+    QuickAction(
+      icon: Icons.person_rounded,
+      label: 'Profile',
+      target: AppNavigationTarget.profile,
+      tooltip: 'View your profile',
+    ),
+    QuickAction(
+      icon: Icons.storefront_rounded,
+      label: 'Market',
+      target: AppNavigationTarget.market,
+      tooltip: 'Browse marketplace',
+    ),
+    QuickAction(
+      icon: Icons.map_rounded,
+      label: 'Map',
+      target: AppNavigationTarget.map,
+      tooltip: 'Open map view',
+    ),
+    QuickAction(
+      icon: Icons.insights_rounded,
+      label: 'Activity',
+      target: AppNavigationTarget.activity,
+      tooltip: 'View activity & settings',
+    ),
+    QuickAction(
+      icon: Icons.settings_rounded,
+      label: 'Settings',
+      target: AppNavigationTarget.settings,
+      tooltip: 'Open settings',
+    ),
+    QuickAction(
+      icon: Icons.local_shipping_rounded,
+      label: 'Transport',
+      target: AppNavigationTarget.transport,
+      tooltip: 'Find transport',
+    ),
+    QuickAction(
+      icon: Icons.receipt_long_rounded,
+      label: 'Orders',
+      target: AppNavigationTarget.orders,
+      tooltip: 'View orders',
+    ),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _isExpanded = widget.initialExpanded;
+
+    _animationController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 250),
+    );
+
+    _widthAnimation = Tween<double>(
+      begin: 72.0, // Collapsed width (just icons)
+      end: 380.0, // Expanded width
+    ).animate(CurvedAnimation(
+      parent: _animationController,
+      curve: Curves.easeOutCubic,
+    ));
+
+    _opacityAnimation = Tween<double>(
+      begin: 0.0,
+      end: 1.0,
+    ).animate(CurvedAnimation(
+      parent: _animationController,
+      curve: const Interval(0.3, 1.0, curve: Curves.easeOut),
+    ));
+
+    if (_isExpanded) {
+      _animationController.value = 1.0;
+    }
+
+    _addWelcomeMessage();
+  }
+
+  void _addWelcomeMessage() {
+    _messages.add(AIMessage(
+      id: 'welcome',
+      text: 'Kofi AI Navigation — Tap a quick action or ask me anything.',
+      isUser: false,
+      timestamp: DateTime.now(),
+      type: AIMessageType.system,
+    ));
+  }
+
+  @override
+  void dispose() {
+    _animationController.dispose();
+    _textController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _toggleExpanded() {
+    if (_isAnimating) return;
+    setState(() {
+      _isAnimating = true;
+      _isExpanded = !_isExpanded;
+    });
+    if (_isExpanded) {
+      _animationController.forward().then((_) {
+        if (mounted) setState(() => _isAnimating = false);
+      });
+    } else {
+      _animationController.reverse().then((_) {
+        if (mounted) setState(() => _isAnimating = false);
+      });
+    }
+  }
+
+  Future<void> _sendMessage(String text) async {
+    final cleaned = text.trim();
+    if (cleaned.isEmpty || _isProcessing) return;
+
+    setState(() {
+      _isProcessing = true;
+      _statusText = 'Processing…';
+      _messages.add(AIMessage(
+        id: 'user_${DateTime.now().millisecondsSinceEpoch}',
+        text: cleaned,
+        isUser: true,
+        timestamp: DateTime.now(),
+      ));
+    });
+
+    _scrollToBottom();
+
+    try {
+      // First, try to parse as a navigation/control command for instant execution
+      final commandResult = await _tryExecuteCommand(cleaned);
+
+      if (commandResult != null) {
+        // Command executed successfully
+        setState(() {
+          _messages.add(AIMessage(
+            id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
+            text: commandResult,
+            isUser: false,
+            timestamp: DateTime.now(),
+            type: AIMessageType.success,
+          ));
+          _isProcessing = false;
+          _statusText = 'Ready';
+        });
+        _scrollToBottom();
+        return;
+      }
+
+      // Fall back to AI for complex queries
+      setState(() => _statusText = 'Kofi is thinking…');
+      final assistant = VoiceAssistant.instance;
+      final response = await assistant.askText(
+        cleaned,
+        shouldSpeak: false,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _messages.add(AIMessage(
+          id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
+          text: response.isEmpty ? 'I couldn\'t process that. Try a quick action or rephrase.' : response,
+          isUser: false,
+          timestamp: DateTime.now(),
+          type: AIMessageType.ai,
+        ));
+        _isProcessing = false;
+        _statusText = 'Ready';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _messages.add(AIMessage(
+          id: 'ai_error_${DateTime.now().millisecondsSinceEpoch}',
+          text: 'Error: ${e.toString()}',
+          isUser: false,
+          timestamp: DateTime.now(),
+          type: AIMessageType.error,
+        ));
+        _isProcessing = false;
+        _statusText = 'Error';
+      });
+    }
+    _scrollToBottom();
+  }
+
+  /// Try to execute a command instantly for navigation/settings control.
+  /// Returns the response message if handled, null if should fall back to AI.
+  Future<String?> _tryExecuteCommand(String input) async {
+    final lower = input.toLowerCase().trim();
+
+    // Navigation commands - instant execution
+    for (final action in _quickActions) {
+      final keywords = _getNavigationKeywords(action.target);
+      if (keywords.any((k) => lower.contains(k))) {
+        await widget.onNavigate(action.target);
+        return 'Navigated to ${action.label}.';
+      }
+    }
+
+    // Settings control commands
+    if (lower.contains('theme') || lower.contains('dark mode') || lower.contains('light mode')) {
+      final isDark = lower.contains('dark') || lower.contains('night');
+      await widget.onControlSetting(AppSetting.theme, isDark);
+      return 'Switched to ${isDark ? 'dark' : 'light'} mode.';
+    }
+
+    if (lower.contains('language') || lower.contains('twi') || lower.contains('english')) {
+      String? lang;
+      if (lower.contains('twi')) {
+        lang = 'tw';
+      } else if (lower.contains('english') || lower.contains('ghana')) {
+        lang = 'en-GH';
+      }
+      if (lang != null) {
+        await VoiceAssistant.instance.setLanguage(lang);
+        await widget.onControlSetting(AppSetting.language, lang);
+        return 'Language set to ${lang == 'tw' ? 'Twi' : 'English (Ghana)'}.';
+      }
+    }
+
+    if (lower.contains('voice') && (lower.contains('on') || lower.contains('off') || lower.contains('enable') || lower.contains('disable'))) {
+      final enable = lower.contains('on') || lower.contains('enable');
+      await widget.onControlSetting(AppSetting.voiceEnabled, enable);
+      return 'Voice ${enable ? 'enabled' : 'disabled'}.';
+    }
+
+    if (lower.contains('notification') && (lower.contains('on') || lower.contains('off') || lower.contains('enable') || lower.contains('disable'))) {
+      final enable = lower.contains('on') || lower.contains('enable');
+      await widget.onControlSetting(AppSetting.notifications, enable);
+      return 'Notifications ${enable ? 'enabled' : 'disabled'}.';
+    }
+
+    if (lower.contains('auto speak') || lower.contains('auto talk') || lower.contains('speak replies')) {
+      final enable = lower.contains('on') || lower.contains('enable') || lower.contains('yes');
+      await widget.onControlSetting(AppSetting.autoSpeak, enable);
+      return 'Auto-speak ${enable ? 'enabled' : 'disabled'}.';
+    }
+
+    // Quick info queries - instant local responses
+    if (lower.contains('what can you do') || lower.contains('help') || lower.contains('commands')) {
+      return _getHelpText();
+    }
+
+    if (lower.contains('where am i') || lower.contains('current location')) {
+      return 'I can\'t access GPS directly, but you can check the Map tab for your location.';
+    }
+
+    return null; // Not a recognized command, fall back to AI
+  }
+
+  List<String> _getNavigationKeywords(AppNavigationTarget target) {
+    switch (target) {
+      case AppNavigationTarget.home:
+        return ['home', 'dashboard', 'main'];
+      case AppNavigationTarget.profile:
+        return ['profile', 'account', 'my profile'];
+      case AppNavigationTarget.market:
+        return ['market', 'marketplace', 'buy', 'sell', 'prices'];
+      case AppNavigationTarget.map:
+        return ['map', 'location', 'nearby', 'find'];
+      case AppNavigationTarget.activity:
+        return ['activity', 'settings', 'insights'];
+      case AppNavigationTarget.settings:
+        return ['settings', 'preferences', 'config'];
+      case AppNavigationTarget.transport:
+        return ['transport', 'delivery', 'shipping', 'logistics', 'rider'];
+      case AppNavigationTarget.orders:
+        return ['order', 'orders', 'purchase', 'my orders'];
+    }
+  }
+
+  String _getHelpText() {
+    return '''Quick Commands (instant):
+• "Go to Home/Market/Map/Profile/Activity/Transport/Orders/Settings"
+• "Switch to dark mode" / "Enable light mode"
+• "Set language to Twi" / "Set language to English"
+• "Turn voice on/off"
+• "Enable/disable notifications"
+• "Turn auto-speak on/off"
+
+Ask me anything else for AI-powered help with farming, prices, weather, transport, orders, or plant problems!''';
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 100),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  Future<void> _handleVoiceInput() async {
+    final assistant = VoiceAssistant.instance;
+    if (assistant.isRecording) {
+      final reply = await assistant.stopListening(shouldSpeak: false);
+      if (reply != null && reply.transcript.isNotEmpty) {
+        _textController.text = reply.transcript;
+        await _sendMessage(reply.transcript);
+      }
+    } else {
+      await assistant.startListening();
+      setState(() => _statusText = 'Listening…');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.watch<ThemeController>().isDark;
+    final panelWidth = _widthAnimation.value;
+
+    return AnimatedBuilder(
+      animation: _animationController,
+      builder: (context, child) {
+        return Positioned(
+          right: 0,
+          top: 0,
+          bottom: 0,
+          width: panelWidth,
+          child: Material(
+            elevation: 16,
+            color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
+            child: Column(
+              children: [
+                // Header - always visible
+                _buildHeader(isDark),
+
+                // Expanded content
+                Expanded(
+                  child: Opacity(
+                    opacity: _opacityAnimation.value,
+                    child: _isExpanded ? _buildExpandedContent(isDark) : const SizedBox.shrink(),
+                  ),
+                ),
+
+                // Input area - only when expanded
+                if (_isExpanded)
+                  FadeTransition(
+                    opacity: _opacityAnimation,
+                    child: _buildInputArea(isDark),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildHeader(bool isDark) {
+    return Container(
+      height: 72,
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF16213E) : const Color(0xFFF5F5F5),
+        border: Border(
+          bottom: BorderSide(
+            color: isDark ? Colors.white10 : Colors.black12,
+            width: 1,
+          ),
+          left: BorderSide(
+            color: isDark ? Colors.white10 : Colors.black12,
+            width: 1,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          // Collapsed: just the avatar + expand button
+          SizedBox(
+            width: 72,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // Kofi Avatar
+                GestureDetector(
+                  onTap: _toggleExpanded,
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF7655FF), Color(0xFF4E2BD9)],
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF7655FF).withValues(alpha: 0.3),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.auto_awesome_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Expanded: title + status + close button
+          if (_isExpanded) ...[
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Kofi AI Navigator',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                      color: Colors.white,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    _statusText,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: _isProcessing
+                          ? Colors.orangeAccent
+                          : (isDark ? Colors.white54 : Colors.black54),
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.close_rounded, size: 20),
+              onPressed: _toggleExpanded,
+              tooltip: 'Collapse panel',
+              color: isDark ? Colors.white70 : Colors.black54,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildExpandedContent(bool isDark) {
+    return Column(
+      children: [
+        // Quick Actions Bar
+        Container(
+          height: 90,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: isDark ? Colors.white10 : Colors.black12,
+              ),
+            ),
+          ),
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            itemCount: _quickActions.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, index) {
+              final action = _quickActions[index];
+              return _QuickActionButton(
+                action: action,
+                onTap: () async {
+                  await widget.onNavigate(action.target);
+                  _addMessage('Navigated to ${action.label}.', AIMessageType.success);
+                },
+              );
+            },
+          ),
+        ),
+
+        // Chat Messages
+        Expanded(
+          child: ListView.builder(
+            controller: _scrollController,
+            padding: const EdgeInsets.all(12),
+            itemCount: _messages.length,
+            itemBuilder: (context, index) {
+              final msg = _messages[index];
+              return _AIMessageBubble(message: msg, isDark: isDark);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildInputArea(bool isDark) {
+    final assistant = VoiceAssistant.instance;
+    final isRecording = assistant.isRecording;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF16213E) : const Color(0xFFF5F5F5),
+        border: Border(
+          top: BorderSide(
+            color: isDark ? Colors.white10 : Colors.black12,
+          ),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            // Voice button
+            Container(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: isRecording
+                    ? const LinearGradient(colors: [Colors.red, Colors.redAccent])
+                    : const LinearGradient(colors: [Color(0xFF7655FF), Color(0xFF4E2BD9)]),
+              ),
+              child: IconButton(
+                onPressed: _handleVoiceInput,
+                icon: Icon(
+                  isRecording ? Icons.stop_rounded : Icons.mic_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+                tooltip: isRecording ? 'Stop listening' : 'Voice input',
+              ),
+            ),
+            const SizedBox(width: 8),
+
+            // Text input
+            Expanded(
+              child: TextField(
+                controller: _textController,
+                enabled: !_isProcessing,
+                onSubmitted: (value) {
+                  _textController.clear();
+                  _sendMessage(value);
+                },
+                decoration: InputDecoration(
+                  hintText: 'Type or say "Go to Market", "Dark mode on"...',
+                  hintStyle: TextStyle(
+                    color: isDark ? Colors.white38 : Colors.black38,
+                    fontSize: 13,
+                  ),
+                  filled: true,
+                  fillColor: isDark ? const Color(0xFF0F1A2E) : Colors.white,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24),
+                    borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(24),
+                    borderSide: BorderSide(
+                      color: const Color(0xFF7655FF),
+                      width: 2,
+                    ),
+                  ),
+                ),
+                style: TextStyle(
+                  color: isDark ? Colors.white : Colors.black,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+
+            const SizedBox(width: 8),
+
+            // Send button
+            Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(colors: [Color(0xFF7655FF), Color(0xFF4E2BD9)]),
+                shape: BoxShape.circle,
+              ),
+              child: IconButton(
+                onPressed: _isProcessing
+                    ? null
+                    : () {
+                        final text = _textController.text;
+                        _textController.clear();
+                        _sendMessage(text);
+                      },
+                icon: const Icon(Icons.send_rounded, color: Colors.white, size: 20),
+                tooltip: 'Send',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _addMessage(String text, AIMessageType type) {
+    setState(() {
+      _messages.add(AIMessage(
+        id: 'msg_${DateTime.now().millisecondsSinceEpoch}',
+        text: text,
+        isUser: false,
+        timestamp: DateTime.now(),
+        type: type,
+      ));
+    });
+    _scrollToBottom();
+  }
+}
+
+/// Quick action button for the navigation bar
+class _QuickActionButton extends StatelessWidget {
+  const _QuickActionButton({
+    required this.action,
+    required this.onTap,
+  });
+
+  final QuickAction action;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.watch<ThemeController>().isDark;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          width: 72,
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1F2A44) : Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isDark ? Colors.white10 : Colors.black12,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                action.icon,
+                color: const Color(0xFF7655FF),
+                size: 24,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                action.label,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white : Colors.black87,
+                ),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Message bubble in the AI panel
+class _AIMessageBubble extends StatelessWidget {
+  const _AIMessageBubble({
+    required this.message,
+    required this.isDark,
+  });
+
+  final AIMessage message;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final isUser = message.isUser;
+    final isSystem = message.type == AIMessageType.system;
+    final isError = message.type == AIMessageType.error;
+    final isSuccess = message.type == AIMessageType.success;
+
+    Color bubbleColor;
+    Color textColor;
+    Alignment alignment;
+    CrossAxisAlignment crossAxisAlignment;
+
+    if (isUser) {
+      bubbleColor = const Color(0xFF7655FF);
+      textColor = Colors.white;
+      alignment = Alignment.centerRight;
+      crossAxisAlignment = CrossAxisAlignment.end;
+    } else if (isSystem) {
+      bubbleColor = isDark ? const Color(0xFF1F2A44) : const Color(0xFFF0F0F0);
+      textColor = isDark ? Colors.white70 : Colors.black54;
+      alignment = Alignment.centerLeft;
+      crossAxisAlignment = CrossAxisAlignment.start;
+    } else if (isError) {
+      bubbleColor = Colors.red.withValues(alpha: 0.15);
+      textColor = Colors.redAccent;
+      alignment = Alignment.centerLeft;
+      crossAxisAlignment = CrossAxisAlignment.start;
+    } else if (isSuccess) {
+      bubbleColor = Colors.green.withValues(alpha: 0.15);
+      textColor = Colors.greenAccent;
+      alignment = Alignment.centerLeft;
+      crossAxisAlignment = CrossAxisAlignment.start;
+    } else {
+      bubbleColor = isDark ? const Color(0xFF1F2A44) : const Color(0xFFF0F0F0);
+      textColor = isDark ? Colors.white : Colors.black87;
+      alignment = Alignment.centerLeft;
+      crossAxisAlignment = CrossAxisAlignment.start;
+    }
+
+    return Align(
+      alignment: alignment,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        constraints: const BoxConstraints(maxWidth: 280),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: bubbleColor,
+          borderRadius: BorderRadius.circular(16).copyWith(
+            bottomLeft: isUser ? const Radius.circular(16) : const Radius.circular(4),
+            bottomRight: isUser ? const Radius.circular(4) : const Radius.circular(16),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: crossAxisAlignment,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              message.text,
+              style: TextStyle(
+                color: textColor,
+                fontSize: 13,
+                height: 1.3,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _formatTime(message.timestamp),
+              style: TextStyle(
+                color: textColor.withValues(alpha: 0.6),
+                fontSize: 9,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _formatTime(DateTime time) {
+    final hour = time.hour.toString().padLeft(2, '0');
+    final minute = time.minute.toString().padLeft(2, '0');
+    return '$hour:$minute';
+  }
+}
+
+/// AI Message model
+class AIMessage {
+  const AIMessage({
+    required this.id,
+    required this.text,
+    required this.isUser,
+    required this.timestamp,
+    this.type = AIMessageType.ai,
+  });
+
+  final String id;
+  final String text;
+  final bool isUser;
+  final DateTime timestamp;
+  final AIMessageType type;
+}
+
+enum AIMessageType { ai, user, system, error, success }
+
+/// Quick action definition
+class QuickAction {
+  const QuickAction({
+    required this.icon,
+    required this.label,
+    required this.target,
+    this.tooltip,
+  });
+
+  final IconData icon;
+  final String label;
+  final AppNavigationTarget target;
+  final String? tooltip;
+}
+
+/// Navigation targets for the app
+enum AppNavigationTarget {
+  home,
+  profile,
+  market,
+  map,
+  activity,
+  settings,
+  transport,
+  orders,
+}
+
+/// App settings that can be controlled by AI
+enum AppSetting {
+  theme,
+  language,
+  voiceEnabled,
+  notifications,
+  autoSpeak,
+}

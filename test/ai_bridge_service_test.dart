@@ -1,9 +1,48 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gharvest/services/ai_bridge_service.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('publishes the seller-pinned coordinates with a listing', () async {
+    SharedPreferences.setMockInitialValues({});
+    Map<String, dynamic>? requestBody;
+    final service = GHarvestAiBridge(
+      client: MockClient((request) async {
+        requestBody = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({'listing_id': 'listing-123'}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+
+    try {
+      await service.publishListing(
+        farmerName: 'Ama',
+        crop: 'Maize',
+        category: 'cereals',
+        description: 'Fresh maize',
+        quantity: 3,
+        unit: 'bags',
+        askingPrice: 120,
+        market: 'Techiman',
+        latitude: 7.5864,
+        longitude: -1.9382,
+      );
+    } finally {
+      service.dispose();
+    }
+
+    expect(requestBody?['latitude'], 7.5864);
+    expect(requestBody?['longitude'], -1.9382);
+  });
+
   // ══════════════════════════════════════════════════════════════════════════
   // 1. Backend URL resolution
   // ══════════════════════════════════════════════════════════════════════════

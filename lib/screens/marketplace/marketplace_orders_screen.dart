@@ -11,21 +11,25 @@ class MarketplaceOrdersScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = context.watch<MarketplaceController>();
     final orders = controller.orderHistory;
+    final theme = Theme.of(context);
 
     if (orders.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
+            Icon(
               Icons.receipt_long_outlined,
               size: 64,
-              color: AppColors.muted,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'No orders yet',
-              style: TextStyle(fontSize: 18, color: AppColors.muted),
+              style: TextStyle(
+                fontSize: 18,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 14),
             FilledButton(
@@ -73,7 +77,7 @@ class MarketplaceOrdersScreen extends StatelessWidget {
             itemBuilder: (context, index) {
               final order = orders[index];
               return Material(
-                color: AppColors.surface,
+                color: theme.colorScheme.surface,
                 borderRadius: BorderRadius.circular(16),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -96,8 +100,8 @@ class MarketplaceOrdersScreen extends StatelessWidget {
                       const SizedBox(height: 10),
                       Text(
                         '${order.items.length} item(s) · ${order.items.fold<int>(0, (sum, ci) => sum + ci.quantity)} units',
-                        style: const TextStyle(
-                          color: AppColors.muted,
+                        style: TextStyle(
+                          color: theme.colorScheme.onSurfaceVariant,
                           fontSize: 13,
                         ),
                       ),
@@ -112,8 +116,8 @@ class MarketplaceOrdersScreen extends StatelessWidget {
                       const SizedBox(height: 6),
                       Text(
                         _formatDate(order.createdAt),
-                        style: const TextStyle(
-                          color: AppColors.muted,
+                        style: TextStyle(
+                          color: theme.colorScheme.onSurfaceVariant,
                           fontSize: 12,
                         ),
                       ),

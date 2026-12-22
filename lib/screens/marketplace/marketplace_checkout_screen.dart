@@ -17,6 +17,7 @@ class MarketplaceCheckoutScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = context.watch<MarketplaceController>();
     final summary = controller.checkoutSummary;
+    final theme = Theme.of(context);
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
@@ -28,9 +29,12 @@ class MarketplaceCheckoutScreen extends StatelessWidget {
             style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Review your order and choose how you want to pay. Your order is recorded immediately and remains pending until payment is verified.',
-            style: TextStyle(color: AppColors.muted, fontSize: 15),
+          Text(
+            'Check quantities and fees, then choose a payment method. Your order stays pending until payment is confirmed.',
+            style: TextStyle(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontSize: 15,
+            ),
           ),
           const SizedBox(height: 24),
 
@@ -38,9 +42,9 @@ class MarketplaceCheckoutScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: theme.colorScheme.surface,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: theme.colorScheme.outline),
             ),
             child: Column(
               children: [
@@ -141,13 +145,14 @@ class _CheckoutRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(
           label,
           style: TextStyle(
-            color: bold ? AppColors.text : AppColors.muted,
+            color: bold ? colors.onSurface : colors.onSurfaceVariant,
             fontWeight: bold ? FontWeight.bold : FontWeight.normal,
           ),
         ),

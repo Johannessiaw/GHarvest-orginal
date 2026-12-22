@@ -1,0 +1,206 @@
+import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
+import 'dart:async';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Provides the user's current GPS location with permission handling.
+class LocationService {
+  LocationService._();
+  static final LocationService instance = LocationService._();
+
+  LatLng? _current;
+  DateTime? _currentTimestamp;
+  bool _permissionGranted = false;
+  bool _permissionDenied = false;
+
+  LatLng? get current => _current;
+  bool get permissionGranted => _permissionGranted;
+  bool get permissionDenied => _permissionDenied;
+
+  Stream<LatLng> watchCurrentLocation() async* {
+    final initial = await getCurrentLocation();
+    if (initial != null) yield initial;
+    const settings = LocationSettings(
+      accuracy: LocationAccuracy.high,
+      distanceFilter: 5,
+    );
+    await for (final position in Geolocator.getPositionStream(
+      locationSettings: settings,
+    )) {
+      _permissionGranted = true;
+      _permissionDenied = false;
+      _current = LatLng(position.latitude, position.longitude);
+      _currentTimestamp = DateTime.now();
+      yield _current!;
+    }
+  }
+
+  /// Requests location permission and fetches the current position.
+  /// Returns null when a real position cannot be obtained.
+  Future<LatLng?> getCurrentLocation() async {
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        _permissionDenied = true;
+        return null;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied) {
+        _permissionDenied = true;
+        _permissionGranted = false;
+        return null;
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        _permissionDenied = true;
+        _permissionGranted = false;
+        return null;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 10),
+        ),
+      );
+      _permissionGranted = true;
+      _permissionDenied = false;
+      _current = LatLng(position.latitude, position.longitude);
+      _currentTimestamp = DateTime.now();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble('gharvest_last_latitude', position.latitude);
+      await prefs.setDouble('gharvest_last_longitude', position.longitude);
+      await prefs.setString(
+        'gharvest_last_location_time',
+        DateTime.now().toIso8601String(),
+      );
+      return _current;
+    } catch (_) {
+      _permissionDenied = true;
+      _permissionGranted = false;
+      return null;
+    }
+  }
+
+  Future<LatLng?> getLastKnownLocation({
+    Duration maxAge = const Duration(minutes: 15),
+  }) async {
+    final now = DateTime.now();
+    if (_current != null &&
+        _currentTimestamp != null &&
+        now.difference(_currentTimestamp!) <= maxAge) {
+      return _current;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final latitude = prefs.getDouble('gharvest_last_latitude');
+    final longitude = prefs.getDouble('gharvest_last_longitude');
+    if (latitude == null || longitude == null) return null;
+    final savedAt = DateTime.tryParse(
+      prefs.getString('gharvest_last_location_time') ?? '',
+    );
+    if (savedAt == null || now.difference(savedAt) > maxAge) return null;
+    _current = LatLng(latitude, longitude);
+    _currentTimestamp = savedAt;
+    return _current;
+  }
+}
+
+--- ANDROID MANIFEST ---
+
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- GHarvest permissions: live location, camera, and voice/mic -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <application
+        android:label="gharvest"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <!-- Specifies an Android theme to apply to this Activity as soon as
+                 the Android process has started. This theme is visible to the user
+                 while the Flutter UI initializes. After that, this theme continues
+                 to determine the Window background behind the Flutter UI. -->
+            <meta-data
+              android:name="io.flutter.embedding.android.NormalTheme"
+              android:resource="@style/NormalTheme"
+              />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <!-- Don't delete the meta-data below.
+             This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+    </application>
+    <!-- Required to query activities that can process text, see:
+         https://developer.android.com/training/package-visibility and
+         https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.
+
+         In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+    </queries>
+</manifest>
+
+--- WEB INDEX ---
+
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="A new Flutter project.">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="gharvest">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>gharvest</title>
+  <link rel="manifest" href="manifest.json">
+</head>
+<body>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

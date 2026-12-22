@@ -1,0 +1,1364 @@
+name: gharvest
+description: "GHarvest — Ghanaian farm marketplace, logistics and Kofi voice assistant."
+# The following line prevents the package from being accidentally published to
+# pub.dev using `flutter pub publish`. This is preferred for private packages.
+publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+
+# The following defines the version and build number for your application.
+# A version number is three numbers separated by dots, like 1.2.43
+# followed by an optional build number separated by a +.
+# Both the version and the builder number may be overridden in flutter
+# build by specifying --build-name and --build-number, respectively.
+# In Android, build-name is used as versionName while build-number used as versionCode.
+# Read more about Android versioning at https://developer.android.com/studio/publish/versioning
+# In iOS, build-name is used as CFBundleShortVersionString while build-number is used as CFBundleVersion.
+# Read more about iOS versioning at
+# https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
+# In Windows, build-name is used as the major, minor, and patch parts
+# of the product and file versions while build-number is used as the build suffix.
+version: 1.1.0+2
+
+environment:
+  sdk: ^3.10.0
+
+# Dependencies specify other packages that your package needs in order to work.
+# To automatically upgrade your package dependencies to the latest versions
+# consider running `flutter pub upgrade --major-versions`. Alternatively,
+# dependencies can be manually updated by changing the version numbers below to
+# the latest version available on pub.dev. To see which dependencies have newer
+# versions available, run `flutter pub outdated`.
+dependencies:
+  flutter:
+    sdk: flutter
+
+  flutter_map: ^8.3.2
+  latlong2: ^0.10.1
+  audioplayers: ^6.4.0
+  record: ^6.2.1
+  path_provider: ^2.1.5
+  path: ^1.9.1
+  image_picker: ^1.2.3
+  video_player: ^2.10.0
+  provider: ^6.0.5
+  http: ^1.2.0
+  geolocator: ^14.0.3
+  shared_preferences: ^2.3.2
+  flutter_secure_storage: ^11.2.0
+  google_fonts: ^6.2.1
+  url_launcher: ^6.3.1
+  model_viewer_plus: ^1.10.0
+  flutter_map_cache: ^2.1.2
+  dio_cache_interceptor: ^4.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  # The "flutter_lints" package below contains a set of recommended lints to
+  # encourage good coding practices. The lint set provided by the package is
+  # activated in the `analysis_options.yaml` file located at the root of your
+  # package. See that file for information about deactivating specific lint
+  # rules and activating additional ones.
+  flutter_lints: ^6.0.0
+
+# For information on the generic Dart part of this file, see the
+# following page: https://dart.dev/tools/pub/pubspec
+
+# The following section is specific to Flutter packages.
+flutter:
+
+  # The following line ensures that the Material Icons font is
+  # included with your application, so that you can use the icons in
+  # the material Icons class.
+  uses-material-design: true
+
+# To add assets to your application, add an assets section, like this:
+  assets:
+    - assets/images/gharvestLogo.jpg
+    - assets/images/map.jpg
+    - assets/images/marketplace/
+    - assets/images/splash/
+    - assets/models/
+    - assets/web/index.html
+  # An image asset can refer to one or more resolution-specific "variants", see
+  # https://flutter.dev/to/resolution-aware-images
+  # For details regarding adding assets from package dependencies, see
+  # https://flutter.dev/to/asset-from-package
+
+  # To add custom fonts to your application, add a fonts section here,
+  # in this "flutter" section. Each entry in this list should have a
+  # "family" key with the font family name, and a "fonts" key with a
+  # list giving the asset and other descriptors for the font. For
+  # example:
+  # fonts:
+  #   - family: Schyler
+  #     fonts:
+  #       - asset: fonts/Schyler-Regular.ttf
+  #       - asset: fonts/Schyler-Italic.ttf
+  #         style: italic
+  #   - family: Trajan Pro
+  #     fonts:
+  #       - asset: fonts/TrajanPro.ttf
+  #       - asset: fonts/TrajanPro_Bold.ttf
+  #         weight: 700
+  #
+  # For details regarding fonts from package dependencies,
+  # see https://flutter.dev/to/font-from-package
+
+--- DART MATCHES ---
+
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\auth_service.dart:18: Map<String, String> toJson() => {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\auth_service.dart:24: static UserProfile? fromJson(Map<String, dynamic> json) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\auth_service.dart:129: _userDirectory.map((user) => jsonEncode(user.toJson())).toList(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\auth_service.dart:143: final value = Map<String, dynamic>.from(jsonDecode(encoded) as Map);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\auth_service.dart:172: throw Exception('Enter a valid Ghana phone number.');
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:12: final String location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:26: required this.location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:39: title: 'Fresh Ghanaian Tomatoes',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:43: location: 'Kumasi',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:59: location: 'Accra',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:75: location: 'Takoradi',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:91: location: 'Accra',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:107: location: 'Cape Coast',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:125: location: 'Tamale, Northern',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:140: location: 'Techiman, Bono East',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:158: location: 'Techiman, Bono East',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:173: location: 'Sunyani, Bono',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:191: location: 'Koforidua, Eastern',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:209: location: 'Techiman, Bono East',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:227: location: 'Tamale, Northern',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:245: location: 'Techiman, Bono East',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:263: location: 'Accra',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:278: location: 'Cape Coast',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:287: /// A transport type available in Ghana (e.g. Aboboya, Okada, Tro-tro).
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:288: class GhanaTransportType {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:299: const GhanaTransportType({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:312: /// All common transport types across Ghana.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:313: const List<GhanaTransportType> ghanaTransportTypes = [
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:314: GhanaTransportType(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:325: GhanaTransportType(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:337: GhanaTransportType(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:348: GhanaTransportType(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:359: GhanaTransportType(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:370: GhanaTransportType(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:381: GhanaTransportType(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:392: GhanaTransportType(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:403: GhanaTransportType(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:429: final LatLng location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:444: required this.location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:465: location: LatLng(5.6080, -0.2050),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:482: location: LatLng(5.6120, -0.2120),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:498: location: LatLng(5.6010, -0.1980),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:515: location: LatLng(5.6150, -0.2200),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:531: location: LatLng(5.5960, -0.1850),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:548: location: LatLng(5.6200, -0.2300),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:553: class GhanaDestination {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:555: final LatLng location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:558: const GhanaDestination({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:560: required this.location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:565: /// Popular destinations across Ghana for quick routing.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:566: const List<GhanaDestination> ghanaDestinations = [
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:567: GhanaDestination(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:569: location: LatLng(5.5475, -0.2078),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:572: GhanaDestination(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:574: location: LatLng(5.5486, -0.2080),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:577: GhanaDestination(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:579: location: LatLng(6.6846, -1.6242),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:582: GhanaDestination(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:584: location: LatLng(6.6920, -1.6230),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:587: GhanaDestination(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:589: location: LatLng(4.8927, -1.7543),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:592: GhanaDestination(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:594: location: LatLng(9.4046, -0.8467),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:597: GhanaDestination(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:599: location: LatLng(7.5844, -1.9393),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:602: GhanaDestination(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\data_models.dart:604: location: LatLng(5.1035, -1.2466),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:1: enum GhanaVoiceLevel {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:7: enum GhanaLicenseStatus {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:13: class GhanaLanguageSpec {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:14: const GhanaLanguageSpec({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:29: final GhanaVoiceLevel voiceLevel;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:33: final GhanaLicenseStatus commercialUse;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:37: const List<GhanaLanguageSpec> ghanaLanguageMatrix = [
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:38: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:40: name: 'Ghanaian English',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:42: voiceLevel: GhanaVoiceLevel.naturalVoice,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:46: commercialUse: GhanaLicenseStatus.green,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:49: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:53: voiceLevel: GhanaVoiceLevel.naturalVoice,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:57: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:60: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:64: voiceLevel: GhanaVoiceLevel.asrAvailable,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:68: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:71: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:75: voiceLevel: GhanaVoiceLevel.asrAvailable,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:79: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:82: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:86: voiceLevel: GhanaVoiceLevel.asrAvailable,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:90: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:93: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:97: voiceLevel: GhanaVoiceLevel.textOnly,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:101: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:103: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:107: voiceLevel: GhanaVoiceLevel.textOnly,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:111: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:113: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:117: voiceLevel: GhanaVoiceLevel.asrAvailable,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:121: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:124: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:128: voiceLevel: GhanaVoiceLevel.textOnly,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:132: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:134: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:138: voiceLevel: GhanaVoiceLevel.asrAvailable,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:142: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:145: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:149: voiceLevel: GhanaVoiceLevel.textOnly,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:153: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:155: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:159: voiceLevel: GhanaVoiceLevel.textOnly,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:163: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:165: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:169: voiceLevel: GhanaVoiceLevel.textOnly,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:173: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:175: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:179: voiceLevel: GhanaVoiceLevel.asrAvailable,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:183: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:186: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:190: voiceLevel: GhanaVoiceLevel.textOnly,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:194: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:196: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:200: voiceLevel: GhanaVoiceLevel.textOnly,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:204: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:206: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:210: voiceLevel: GhanaVoiceLevel.textOnly,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:214: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:216: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:220: voiceLevel: GhanaVoiceLevel.textOnly,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:224: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:226: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:230: voiceLevel: GhanaVoiceLevel.textOnly,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:234: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:236: GhanaLanguageSpec(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:240: voiceLevel: GhanaVoiceLevel.textOnly,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:244: commercialUse: GhanaLicenseStatus.yellow,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:248: GhanaLanguageSpec? specForCode(String code) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\ghana_language_catalog.dart:249: for (final spec in ghanaLanguageMatrix) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\language_catalog.dart:15: /// True only when a verified Ghanaian voice is wired to the runtime.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\language_catalog.dart:16: /// Ghanaian English and Asante Twi are voice-ready via the backend pipeline.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\language_catalog.dart:17: /// Device TTS does NOT count as voice-ready for Ghanaian languages.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\language_catalog.dart:28: // Voice-ready means a verified Ghanaian voice pack is wired to the runtime.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\language_catalog.dart:37: name: 'Ghanaian English',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\language_catalog.dart:42: 'Ghanaian English prosody — distinct from US/UK. '
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\language_catalog.dart:43: 'Kasa TTS uses the configured Ghanaian speech model for Accra, Kumasi, '
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\language_catalog.dart:44: 'Takoradi and common Ghanaian proper nouns.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\language_catalog.dart:75: false, // no verified Ghanaian-accented TTS route configured by default      // KASA-42
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\language_catalog.dart:87: 'No verified Ghanaian-accented TTS currently available.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\language_catalog.dart:96: 'MMS TTS available but not Ghanaian-quality.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:13: import 'package:gharvest/screens/transport/map_explorer_screen.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:76: (stored ?? const <String>[]).map((entry) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:89: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:255: 'Map',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:271: const MapExplorerScreen(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:344: icon: Icon(Icons.map_outlined),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:345: selectedIcon: Icon(Icons.map),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:346: label: 'Map',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:520: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:583: Icon(Icons.location_on, color: _accent, size: 13),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:663: 'https://www.google.com/search?q=${Uri.encodeComponent('weather Techiman Ghana')}',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:685: children: actions.map((action) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:760: ...crops.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:763: ..._staffTrending.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:818: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:824: _staffOutbreaks.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:1129: ..._posts.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:1556: '${w.locationName} · ${w.description}',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:1584: ? 'There is a $chance% chance of rain today at your current location. Carry an umbrella!'
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:1585: : 'Low chance of rain ($chance%) today at your current location.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:1601: children: w.hourly.take(6).map((h) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:1665: static const List<Map<String, dynamic>> _crops = [
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:1790: // ── Riders card (real transport photos correlated with Map tab) ──
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:1796: static const List<Map<String, dynamic>> _vehicles = [
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:1887: 'Tap a vehicle to find nearby riders on the map',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:2139: String _location = 'Not provided';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:2146: final Map<String, TextEditingController> _fieldControllers = {};
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:2278: 'Get the red verified tick by submitting a live selfie and a valid Ghanaian ID.';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:2470: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:2656: Icons.location_on,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:2657: 'Location',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:2658: _location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:2659: 'location',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:2660: (value) => _location = value,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:2980: children: visibleConversations.map((conversation) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:3003: const Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:3091: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:3291: label: 'Location',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:3292: value: _location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:3293: controllerKey: 'location',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:3294: onChanged: (v) => _location = v,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:3299: title: 'Location',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:3300: subtitle: _location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\main_shell.dart:3312: icon: Icons.location_on_outlined,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\marketplace_screen.dart:67: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\signin_screen.dart:158: 'Trusted agricultural commerce, transport and verification for every farm and market in Ghana.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\splash_screen.dart:7: import 'package:gharvest/services/location_service.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\splash_screen.dart:54: await LocationService.instance.getCurrentLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\splash_screen.dart:146: "Fresh from Ghana's farms to your table.",
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:4: import 'package:flutter_map/flutter_map.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:39: final mappedListings = listings
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:40: .map((item) => (item: item, point: _locationFor(item)))
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:59: .map((item) => item.sellerName.trim().toLowerCase())
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:182: _StaffGhanaMapCard(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:183: listings: mappedListings,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:200: _StaffGhanaMapCard(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:201: listings: mappedListings,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:215: static LatLng? _locationFor(MarketplaceItem item) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:217: return LatLng(item.latitude!, item.longitude!);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:219: final location = item.location.toLowerCase();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:220: const towns = <String, LatLng>{
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:221: 'accra': LatLng(5.6037, -0.1870),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:222: 'kumasi': LatLng(6.6885, -1.6244),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:223: 'techiman': LatLng(7.5833, -1.9333),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:224: 'tamale': LatLng(9.4034, -0.8424),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:225: 'takoradi': LatLng(4.9016, -1.7831),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:226: 'cape coast': LatLng(5.1053, -1.2466),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:227: 'sunnyani': LatLng(7.3399, -2.3268),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:228: 'koforidua': LatLng(6.0941, -0.2591),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:229: 'ho': LatLng(6.6008, 0.4713),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:232: if (location.contains(town.key)) return town.value;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:260: '${item.sellerName}\n${item.location}\n${item.stockAvailable} ${item.unit} available',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:591: rows: orders.map((order) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:593: .map((line) => line.item.sellerName.trim())
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:598: .map((line) => line.item.title)
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:693: class _StaffGhanaMapCard extends StatefulWidget {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:694: const _StaffGhanaMapCard({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:699: final List<({MarketplaceItem item, LatLng? point})> listings;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:703: State<_StaffGhanaMapCard> createState() => _StaffGhanaMapCardState();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:706: class _StaffGhanaMapCardState extends State<_StaffGhanaMapCard> {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:707: final MapController _mapController = MapController();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:710: static const _center = LatLng(7.9465, -1.0232);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:711: static final _bounds = LatLngBounds(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:712: const LatLng(4.6, -3.4),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:713: const LatLng(11.3, 1.3),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:716: (name: 'Accra', point: LatLng(5.6037, -0.1870)),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:717: (name: 'Takoradi', point: LatLng(4.9340, -1.7137)),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:718: (name: 'Techiman', point: LatLng(7.5897, -1.9344)),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:719: (name: 'Wa', point: LatLng(10.0601, -2.5099)),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:724: _mapController.move(_mapController.camera.center, _zoom);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:733: 'Farmer & Produce Location Map',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:747: FlutterMap(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:748: mapController: _mapController,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:749: options: MapOptions(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:757: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:763: ...widget.listings.map((entry) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:791: ..._illustrativeHubs.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:810: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:826: _StaffMapLegend(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:831: _StaffMapLegend(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:840: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:881: '${widget.listings.length} local listings mapped. Town pins are approximate; hub markers are illustrative only.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:892: class _StaffMapLegend extends StatelessWidget {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:893: const _StaffMapLegend({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:977: ...topFive.indexed.map((entry) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:1077: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:1291: ..._entries.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:1321: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:1404: ...posts.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:1524: ..._posts.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:1719: labelText: 'Region / location (optional)',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2029: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2243: ...users.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2311: ...listings.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2316: '${item.category} • ${item.location}\n${item.stockAvailable} ${item.unit}',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2382: item.location.toLowerCase().contains(query);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2445: detail: 'Try searching by crop, seller, or location.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2448: ...listings.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2470: '${item.sellerName} • ${item.location}\n${item.stockAvailable} ${item.unit} available',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2489: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2554: ..._sellerDrafts.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2625: ...marketServices.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2685: ...users.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2738: item.location.toLowerCase().contains(query);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2754: labelText: 'Find produce, category, or location',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2763: detail: 'Try a different produce name or location.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2766: ...listings.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2771: '${item.category} • ${item.location}\n${item.stockAvailable} ${item.unit} • GH₵ ${item.priceGhc.toStringAsFixed(2)}',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:2842: ...users.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3067: ...requests.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3154: icon: Icons.map_outlined,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3157: 'Verified status here does not publish the provider to the marketplace. Assigning loads and showing real driver locations requires a shared, authenticated transport backend.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3173: static const _sampleLocations = [
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3174: LatLng(5.6037, -0.1870),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3175: LatLng(6.6885, -1.6244),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3176: LatLng(7.9465, -1.0232),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3177: LatLng(9.4034, -0.8424),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3185: final markers = options.indexed.map((entry) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3187: final point = _sampleLocations[index % _sampleLocations.length];
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3220: 'Choose a sample transport option to discuss with a farmer. No live driver locations or dispatch assignments are available.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3227: child: FlutterMap(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3228: options: const MapOptions(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3229: initialCenter: LatLng(7.9465, -1.0232),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3236: urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3247: 'Map pins are illustrative sample points in Ghana, not current vehicle positions.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\staff_pages.dart:3251: ...options.indexed.map((entry) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\voice_assistant_screen.dart:249: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\voice_assistant_screen.dart:254: ? '${language.nativeName} • Ghanaian voice ready'
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\voice_assistant_screen.dart:318: _scrollController.position.maxScrollExtent,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\voice_assistant.dart:11: import 'services/ghanaian_text_normalizer.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\voice_assistant.dart:101: .map((amp) => amp.current)
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\voice_assistant.dart:332: // Normalize text for Ghanaian TTS before sending to the backend.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\voice_assistant.dart:334: final normalizedText = GhanaianTextNormalizer.normalize(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\community_models.dart:9: /// Safely converts a dynamic reaction map (which on web may surface as a
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\community_models.dart:10: /// JS-interop map) into a stable `Map<String,int>` so callers never crash.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\community_models.dart:11: Map<String, int> toReactionMap(dynamic value) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\community_models.dart:13: if (value is Map<String, int>) return value;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\community_models.dart:14: if (value is Map) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\community_models.dart:30: final Map<String, int> reactions;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\community_models.dart:40: Comment copyWith({Map<String, int>? reactions}) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\community_models.dart:84: final Map<String, int> reactions;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\community_models.dart:102: Map<String, int>? reactions,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:18: final String location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:40: this.location = '',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:129: location: 'Tema',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:149: location: 'Techiman, Bono East',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:171: location: 'Kumasi',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:190: location: 'Techiman, Bono East',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:211: location: 'Tamale, Northern',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:229: location: 'Bolgatanga',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:250: location: 'Techiman',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:269: location: 'Cape Coast',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:289: location: 'Accra',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:309: location: 'Techiman, Bono East',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:330: location: 'Takoradi',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:349: location: 'Accra',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:367: location: 'Kumasi',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:387: location: 'Ashanti',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:405: location: 'Bolgatanga',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:423: location: 'Accra',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:444: location: 'Eastern Region',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:466: location: 'Northern',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:486: location: 'Central',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:487: sellerName: 'VetCare Ghana',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:504: location: 'Eastern',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\marketplace_models.dart:633: final Map<String, List<FoodCategoryExample>> foodCategoryExamples = {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\verification_models.dart:4: /// A valid government-issued ID card accepted in Ghana.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\verification_models.dart:5: class GhanaIdCard {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\verification_models.dart:11: const GhanaIdCard({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\verification_models.dart:19: /// All valid ID cards in Ghana that users can select for verification.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\verification_models.dart:20: const List<GhanaIdCard> ghanaIdCards = [
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\verification_models.dart:21: GhanaIdCard(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\verification_models.dart:22: id: 'ghana_card',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\verification_models.dart:23: name: 'Ghana Card',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\verification_models.dart:24: description: 'National Identity Card (GhanaCard)',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\verification_models.dart:27: GhanaIdCard(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\verification_models.dart:30: description: 'Ghanaian Passport',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\verification_models.dart:33: GhanaIdCard(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\verification_models.dart:39: GhanaIdCard(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\verification_models.dart:45: GhanaIdCard(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\models\verification_models.dart:51: GhanaIdCard(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:8: import 'package:gharvest/services/location_service.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:11: /// pops up all app settings (appearance, location, voice, notifications) in a
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:23: String _locationStatus = 'Not requested yet';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:44: Future<void> _requestLocation() async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:45: final loc = await LocationService.instance.getCurrentLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:50: _locationStatus =
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:51: LocationService.instance.permissionGranted &&
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:54: ? 'Location granted (${latitude.toStringAsFixed(3)}, '
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:56: : 'Location unavailable. Enable GPS or check app permissions.';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:60: ).showSnackBar(SnackBar(content: Text(_locationStatus)));
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:149: // ── Location ──
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:151: icon: Icons.location_on_outlined,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:152: title: 'Location',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:161: Icons.my_location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:164: title: const Text('Current location'),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:165: subtitle: Text(_locationStatus),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:167: onPressed: _requestLocation,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:384: 'Appearance · Location · Voice · Notifications',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\activity\settings_screen.dart:401: ...sampleActivities.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\community\comment_screen.dart:60: final reactions = Map<String, int>.from(old.reactions);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\community\comment_screen.dart:90: // index is from bottom in reversed list; map to actual
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\community\comment_screen.dart:313: children: kReactionEmojis.map((emoji) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:2: import 'package:flutter_map/flutter_map.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:6: import 'package:gharvest/services/location_service.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:11: /// Map screen to trace the farm / seller location for a marketplace item.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:12: class FarmTraceMapScreen extends StatefulWidget {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:13: const FarmTraceMapScreen({super.key, required this.item});
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:18: State<FarmTraceMapScreen> createState() => _FarmTraceMapScreenState();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:21: class _FarmTraceMapScreenState extends State<FarmTraceMapScreen> {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:22: static const _ghanaCenter = LatLng(7.9465, -1.0232);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:25: LatLng? _myLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:28: LatLng? get _farmLocation =>
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:31: : LatLng(widget.item.latitude!, widget.item.longitude!);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:36: _loadLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:39: Future<void> _loadLocation() async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:40: final location = await LocationService.instance.getCurrentLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:41: if (mounted && location != null) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:42: setState(() => _myLocation = location);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:47: final farmLocation = _farmLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:48: final myLocation = _myLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:49: if (farmLocation == null) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:57: if (myLocation == null) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:65: myLocation,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:66: farmLocation,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:72: RoutingService.straightLineRoute(myLocation, farmLocation, 30);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:95: child: FlutterMap(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:96: options: MapOptions(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:97: initialCenter: _farmLocation ?? _myLocation ?? _ghanaCenter,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:98: initialZoom: _farmLocation == null ? 6 : 14,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:105: urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:120: if (_farmLocation != null)
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:124: point: _farmLocation!,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:131: if (_myLocation != null)
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:135: point: _myLocation!,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:137: Icons.my_location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:180: _farmLocation == null
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:182: : 'Collection point: ${item.location}',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:195: onPressed: _farmLocation == null ? null : _fetchRoute,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:213: label: const Text('Route from my location'),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:218: if (_farmLocation != null) ...[
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:225: initialDestination: _farmLocation,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:226: destinationLabel: item.location.isEmpty
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\farm_trace_map_screen.dart:228: : '${item.title} · ${item.location}',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_buy_categories_screen.dart:7: /// Buy categories page showing all Ghanaian food categories (each with 2
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_buy_categories_screen.dart:59: ...marketServices.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_buy_categories_screen.dart:92: return foodIds.map((id) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_buy_categories_screen.dart:166: ...examples.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_detail_screen.dart:8: import 'package:gharvest/screens/marketplace/farm_trace_map_screen.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_detail_screen.dart:194: builder: (_) => FarmTraceMapScreen(item: item),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_detail_screen.dart:198: icon: const Icon(Icons.map_outlined),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_detail_screen.dart:201: ? 'Seller has not pinned the exact location'
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_detail_screen.dart:202: : 'View produce location on map',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_detail_screen.dart:220: initialDestination: LatLng(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_detail_screen.dart:224: destinationLabel: item.location.isEmpty
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_detail_screen.dart:226: : '${item.title} · ${item.location}',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_detail_screen.dart:234: ? 'Transport unavailable · location not pinned'
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_landing_screen.dart:81: 'Buy fresh produce, sell your harvest, or find farm services in Ghana.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_list_screen.dart:156: item.location.toLowerCase().contains(query);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:8: import 'package:gharvest/screens/marketplace/produce_location_picker_screen.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:27: final _locationController = TextEditingController();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:33: LatLng? _produceLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:64: _locationController.dispose();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:136: if (_produceLocation == null) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:153: final location = _locationController.text.trim();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:166: location: location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:167: latitude: _produceLocation!.latitude,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:168: longitude: _produceLocation!.longitude,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:346: items: _categories.map((c) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:398: items: _units.map((u) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:434: // ── Location ──
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:436: controller: _locationController,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:462: 'Your map pin is shared with the listing.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:471: onPressed: _chooseProduceLocation,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:473: _produceLocation == null
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:474: ? Icons.add_location_alt_outlined
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:475: : Icons.location_on,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:478: _produceLocation == null
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:479: ? 'Pin produce on map'
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:485: color: _produceLocation == null
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:491: if (_produceLocation case final location?) ...[
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:494: 'Pinned: ${location.latitude.toStringAsFixed(5)}, '
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:495: '${location.longitude.toStringAsFixed(5)}',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:559: Future<void> _chooseProduceLocation() async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:560: final location = await Navigator.of(context).push<LatLng>(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:563: ProduceLocationPickerScreen(initialLocation: _produceLocation),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:566: if (location != null && mounted) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\marketplace_sell_screen.dart:567: setState(() => _produceLocation = location);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:2: import 'package:flutter_map/flutter_map.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:3: import 'package:gharvest/services/location_service.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:6: class ProduceLocationPickerScreen extends StatefulWidget {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:7: const ProduceLocationPickerScreen({super.key, this.initialLocation});
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:9: final LatLng? initialLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:12: State<ProduceLocationPickerScreen> createState() =>
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:13: _ProduceLocationPickerScreenState();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:16: class _ProduceLocationPickerScreenState
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:17: extends State<ProduceLocationPickerScreen> {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:18: static const _ghanaCenter = LatLng(7.9465, -1.0232);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:20: late final MapController _mapController;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:21: LatLng? _location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:27: _mapController = MapController();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:28: _location = widget.initialLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:33: _mapController.dispose();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:37: Future<void> _useCurrentLocation() async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:39: final location = await LocationService.instance.getCurrentLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:43: _location = location ?? _location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:45: if (location == null) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:48: content: Text('Location unavailable. Tap the map to place the pin.'),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:53: _mapController.move(location, 16);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:62: title: const Text('Pin produce location'),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:68: Positioned.fill(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:69: child: FlutterMap(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:70: mapController: _mapController,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:71: options: MapOptions(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:72: initialCenter: _location ?? _ghanaCenter,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:73: initialZoom: _location == null ? 6 : 15,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:76: onTap: (_, point) => setState(() => _location = point),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:83: urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:87: if (_location != null)
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:91: point: _location!,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:96: Icons.location_on,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:106: TextSourceAttribution('© OpenStreetMap contributors'),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:112: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:121: 'Tap the map to place the pin exactly where buyers should collect the produce.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:127: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:131: heroTag: 'produce-location-gps',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:134: onPressed: _isLocating ? null : _useCurrentLocation,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:141: : const Icon(Icons.my_location),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:164: _location == null
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:165: ? 'No precise location selected'
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:173: if (_location != null) ...[
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:176: '${_location!.latitude.toStringAsFixed(6)}, '
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:177: '${_location!.longitude.toStringAsFixed(6)}',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:186: onPressed: _location == null
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\marketplace\produce_location_picker_screen.dart:188: : () => Navigator.of(context).pop(_location),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\profile\verification_flow_screen.dart:11: /// 2. Choose a valid Ghanaian ID card
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\profile\verification_flow_screen.dart:329: 'Choose a valid ID card (Ghana)',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\profile\verification_flow_screen.dart:338: ...ghanaIdCards.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\profile\verification_flow_screen.dart:357: final selected = ghanaIdCards.firstWhere(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\profile\verification_flow_screen.dart:359: orElse: () => ghanaIdCards.first,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\profile\verification_flow_screen.dart:419: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\profile\verification_flow_screen.dart:488: final selected = ghanaIdCards.firstWhere(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\profile\verification_flow_screen.dart:490: orElse: () => ghanaIdCards.first,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\profile\verification_flow_screen.dart:569: hint: 'e.g. Accra, Ghana',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\profile\verification_flow_screen.dart:694: final GhanaIdCard card;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:22: final List<_AllocationDraft> _allocations = [];
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:32: _addAllocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:43: for (final allocation in _allocations) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:44: allocation.quantityController.dispose();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:60: .whereType<Map>()
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:61: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:63: _ListingOption.fromJson(Map<String, dynamic>.from(row)),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:81: void _addAllocation() {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:83: _allocations.add(_AllocationDraft());
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:87: void _removeAllocation(int index) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:88: if (_allocations.length <= 1) return;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:90: _allocations[index].quantityController.dispose();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:91: _allocations.removeAt(index);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:97: if (_allocations.any(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:98: (allocation) =>
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:99: allocation.listingId == null ||
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:100: allocation.quantityController.text.trim().isEmpty,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:102: setState(() => _error = 'Complete every farmer allocation.');
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:117: allocations: _allocations
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:118: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:119: (allocation) => {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:120: 'listing_id': allocation.listingId,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:122: allocation.quantityController.text.trim(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:170: 'Create one parent operation containing multiple farmer allocations and pickup locations.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:206: 'Farmer allocations',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:213: onPressed: _addAllocation,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:220: ..._allocations.asMap().entries.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:221: (entry) => _AllocationForm(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:225: canRemove: _allocations.length > 1,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:226: onRemove: () => _removeAllocation(entry.key),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:270: ..._operations.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:304: class _AllocationDraft {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:309: class _AllocationForm extends StatelessWidget {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:310: const _AllocationForm({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:319: final _AllocationDraft draft;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:361: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\commercial_operations_screen.dart:499: factory _ListingOption.fromJson(Map<String, dynamic> json) => _ListingOption(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:6: import 'package:gharvest/services/location_service.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:19: StreamSubscription<LatLng>? _locationSubscription;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:21: LatLng? _lastLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:43: _locationSubscription?.cancel();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:172: final location = await LocationService.instance.getCurrentLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:173: if (location == null) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:175: 'Location is unavailable. Enable GPS and allow location permission.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:178: await _trackingService.updateMyLocation(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:179: location: location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:184: _lastLocation = location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:189: _startLocationStream();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:192: (_) => _sendLocation(force: true),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:203: void _startLocationStream() {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:204: _locationSubscription?.cancel();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:205: _locationSubscription = LocationService.instance
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:206: .watchCurrentLocation()
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:208: (location) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:209: _lastLocation = location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:210: _sendLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:215: () => _errorMessage = 'Location updates stopped: $error',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:222: Future<void> _sendLocation({bool force = false}) async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:223: final location = _lastLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:224: if (!_isOnline || location == null || _isBusy) return;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:233: await _trackingService.updateMyLocation(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:234: location: location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:243: setState(() => _errorMessage = 'Location sharing issue: $error');
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:255: await _locationSubscription?.cancel();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:256: _locationSubscription = null;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:260: await _trackingService.updateMyLocation(location: null, isOnline: false);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:274: 'Your last position expires automatically. $error';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:336: ? Icons.location_on
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:337: : Icons.location_off,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:408: : 'Start sharing location',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:519: ...incoming.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:722: value: job.pickupLocation,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:726: icon: Icons.location_on_outlined,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:826: 'Your application is awaiting staff approval. Location sharing will unlock once approved.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:862: 'Location is shared only while you are online and this screen is open. '
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\driver_tracking_screen.dart:863: 'You can stop sharing at any time. Stale locations expire automatically.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:5: import 'package:flutter_map/flutter_map.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:11: import 'package:gharvest/services/location_service.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:12: import 'package:gharvest/services/map_tile_cache.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:13: import 'package:gharvest/widgets/map_landing_background.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:16: class MapExplorerScreen extends StatefulWidget {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:17: const MapExplorerScreen({super.key});
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:20: State<MapExplorerScreen> createState() => _MapExplorerScreenState();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:23: class _MapExplorerScreenState extends State<MapExplorerScreen> {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:24: static const _ghanaCenter = LatLng(7.9465, -1.0232);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:25: static final _ghanaBounds = LatLngBounds(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:26: LatLng(4.5, -3.5),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:27: LatLng(11.5, 1.5),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:30: final _mapController = MapController();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:33: StreamSubscription<LatLng>? _locationSubscription;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:34: LatLng? _currentLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:35: LatLng? _fromLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:36: LatLng? _toLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:38: bool _hasMovedToLocation = false;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:40: bool _showLiveMap = false;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:45: _loadLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:50: _locationSubscription?.cancel();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:51: _mapController.dispose();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:57: Future<void> _loadLocation() async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:58: final lastKnown = await LocationService.instance.getLastKnownLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:62: _currentLocation = lastKnown;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:65: if (_showLiveMap) _moveTo(lastKnown, 14);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:66: _hasMovedToLocation = false;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:69: await _locationSubscription?.cancel();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:70: _locationSubscription = LocationService.instance
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:71: .watchCurrentLocation()
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:73: (location) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:76: _currentLocation = location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:79: if (_showLiveMap && !_hasMovedToLocation) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:80: _moveTo(location, 14);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:81: _hasMovedToLocation = true;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:91: void _moveTo(LatLng point, double zoom) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:92: _mapController.move(point, zoom);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:95: Future<void> _searchLocation({required bool isFrom}) async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:110: throw Exception('Location search failed');
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:113: final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:115: .whereType<Map<String, dynamic>>()
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:116: .map(_MapSearchResult.fromJson)
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:120: _showMessage('No Ghana location found for "$query".');
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:126: _showMessage('Could not search for that location.');
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:134: List<_MapSearchResult> results, {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:137: final selected = await showModalBottomSheet<_MapSearchResult>(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:149: leading: const Icon(Icons.location_on_outlined),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:161: _fromLocation = selected.point;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:164: _toLocation = selected.point;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:167: _showLiveMap = true;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:181: final camera = _mapController.camera;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:185: void _openLiveMap() {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:186: setState(() => _showLiveMap = true);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:188: if (mounted) _useLiveLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:192: Future<void> _useLiveLocation() async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:194: final location = await LocationService.instance.getCurrentLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:197: _currentLocation = location ?? _currentLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:199: _hasMovedToLocation = location != null;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:201: if (location != null) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:202: _moveTo(location, 15);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:204: _showMessage('Could not get your live location. Check GPS permissions.');
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:205: if (_currentLocation != null) _moveTo(_currentLocation!, 14);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:234: if (_showLiveMap)
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:235: Positioned.fill(child: _buildLiveMap())
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:237: Positioned.fill(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:238: child: MapLandingBackground(child: const SizedBox.expand()),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:240: if (_showLiveMap) ...[
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:241: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:247: Positioned(right: 16, bottom: 274, child: _buildMapControls()),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:249: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:264: Widget _buildLiveMap() {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:265: return FlutterMap(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:266: mapController: _mapController,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:267: options: MapOptions(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:268: initialCenter: _currentLocation ?? _ghanaCenter,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:269: initialZoom: _currentLocation == null ? 7 : 15,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:272: cameraConstraint: CameraConstraint.contain(bounds: _ghanaBounds),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:279: urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:281: tileProvider: MapTileCache.instance.provider,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:286: if (_currentLocation != null)
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:288: point: _currentLocation!,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:291: child: const _CurrentLocationMarker(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:293: if (_fromLocation != null)
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:295: point: _fromLocation!,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:300: if (_toLocation != null)
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:302: point: _toLocation!,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:312: TextSourceAttribution('© OpenStreetMap contributors'),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:334: hint: 'Search pickup place in Ghana',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:341: hint: 'Search destination in Ghana',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:348: onPressed: _openLiveMap,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:349: icon: const Icon(Icons.map_outlined),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:350: label: const Text('Open live Ghana map'),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:372: isFrom ? Icons.trip_origin : Icons.location_on_outlined,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:386: onPressed: () => _searchLocation(isFrom: isFrom),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:391: onSubmitted: (_) => _searchLocation(isFrom: isFrom),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:395: Widget _buildMapControls() {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:417: tooltip: 'My location',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:424: : const Icon(Icons.my_location),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:425: onPressed: _isLocating ? null : _useLiveLocation,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:460: onPressed: _openLiveMap,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:461: icon: const Icon(Icons.map_outlined),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:462: label: const Text('Open live Ghana map'),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:470: _MapActionCard(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:478: _MapActionCard(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:486: _MapActionCard(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:500: class _MapActionCard extends StatelessWidget {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:501: const _MapActionCard({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:571: class _CurrentLocationMarker extends StatelessWidget {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:572: const _CurrentLocationMarker();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:624: class _MapSearchResult {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:625: const _MapSearchResult({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:633: final LatLng point;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:635: static _MapSearchResult fromJson(Map<String, dynamic> json) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:642: return _MapSearchResult(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\map_explorer_screen.dart:645: point: LatLng(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:4: import 'package:flutter_map/flutter_map.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:5: import 'package:gharvest/services/location_service.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:6: import 'package:gharvest/services/map_tile_cache.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:19: final LatLng origin;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:20: final LatLng destination;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:28: final _mapController = MapController();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:30: StreamSubscription<LatLng>? _locationSubscription;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:32: LatLng? _currentLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:45: _startLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:50: _locationSubscription?.cancel();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:51: _mapController.dispose();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:55: Future<void> _startLocation() async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:56: final lastKnown = await LocationService.instance.getLastKnownLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:58: setState(() => _currentLocation = lastKnown);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:59: _mapController.move(lastKnown, 15);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:61: await _locationSubscription?.cancel();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:62: _locationSubscription = LocationService.instance
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:63: .watchCurrentLocation()
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:65: _onLocation,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:77: void _onLocation(LatLng location) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:79: setState(() => _currentLocation = location);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:80: _mapController.move(location, _mapController.camera.zoom);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:81: _updateStep(location);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:82: _checkForReroute(location);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:85: void _updateStep(LatLng location) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:93: location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:94: route.steps[index].location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:110: Future<void> _checkForReroute(LatLng location) async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:117: final distance = _distance.as(LengthUnit.Meter, location, point);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:124: _error = 'Recalculating route from your current location...';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:127: location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:161: final location = _currentLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:162: if (route == null || location == null || route.points.isEmpty) return 0;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:168: location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:203: Positioned.fill(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:204: child: FlutterMap(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:205: mapController: _mapController,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:206: options: MapOptions(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:215: urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:217: tileProvider: MapTileCache.instance.provider,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:232: if (_currentLocation != null)
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:234: point: _currentLocation!,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:237: child: const _NavigationLocationMarker(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:244: Icons.location_on,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:254: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:269: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:303: const Positioned.fill(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:388: class _NavigationLocationMarker extends StatelessWidget {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\navigation_screen.dart:389: const _NavigationLocationMarker();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\provider_registration_screen.dart:40: String _identityType = 'Ghana Card';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\provider_registration_screen.dart:47: final Map<String, Uint8List> _documents = {};
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\provider_registration_screen.dart:109: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\provider_registration_screen.dart:232: ].map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\provider_registration_screen.dart:264: value: 'Ghana Card',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\provider_registration_screen.dart:265: child: Text('Ghana Card'),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\register_transport_screen.dart:110: 'Transport application submitted to the tracking server. Location sharing starts after staff approval.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\register_transport_screen.dart:174: items: ghanaTransportTypes
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\register_transport_screen.dart:175: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\seek_transportation_screen.dart:60: .whereType<Map>()
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\seek_transportation_screen.dart:61: .map((row) => _ServerOrder.fromJson(Map<String, dynamic>.from(row)))
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\seek_transportation_screen.dart:74: _originController.text = item.location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\seek_transportation_screen.dart:85: _destinationController.text = order.deliveryLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\seek_transportation_screen.dart:253: 'Pickup location',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\seek_transportation_screen.dart:327: ..._result!.providers.map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\seek_transportation_screen.dart:394: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\seek_transportation_screen.dart:442: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\seek_transportation_screen.dart:582: required this.deliveryLocation,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\seek_transportation_screen.dart:590: final String deliveryLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\seek_transportation_screen.dart:593: factory _ServerOrder.fromJson(Map<String, dynamic> json) => _ServerOrder(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\seek_transportation_screen.dart:598: deliveryLocation: json['delivery_location'] as String,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:4: import 'package:flutter_map/flutter_map.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:7: import 'package:gharvest/services/location_service.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:8: import 'package:gharvest/services/map_tile_cache.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:16: /// A Ghana transport map with live device location and route estimates.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:17: class TransportMapScreen extends StatefulWidget {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:18: const TransportMapScreen({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:27: final GhanaTransportType transportType;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:28: final LatLng? initialOrigin;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:29: final LatLng? initialDestination;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:34: State<TransportMapScreen> createState() => _TransportMapScreenState();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:37: class _TransportMapScreenState extends State<TransportMapScreen>
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:39: static const _ghanaCenter = LatLng(7.9465, -1.0232);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:41: late final MapController _mapController;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:43: LatLng? _myLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:44: LatLng? _origin;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:45: LatLng? _destination;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:48: Map<String, LiveTransportDriver> _previousDrivers = const {};
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:50: bool _isLoadingLocation = true;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:51: bool _hasLiveLocation = false;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:59: StreamSubscription<LatLng>? _locationSubscription;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:61: LatLng get _mapCenter => _myLocation ?? _ghanaCenter;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:62: LatLng get _initialMapCenter =>
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:63: widget.initialOrigin ?? widget.initialDestination ?? _mapCenter;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:71: _mapController = MapController();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:80: _startLiveLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:85: _mapController.dispose();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:86: _locationSubscription?.cancel();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:92: Future<void> _loadCurrentLocation() async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:94: _isLoadingLocation = true;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:99: final location = await LocationService.instance.getCurrentLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:102: _myLocation = location ?? _myLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:103: if (location != null && _originFollowsGps) _origin = location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:104: _isLoadingLocation = false;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:105: _hasLiveLocation = location != null;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:107: if (location != null) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:108: if (_focusedDriverId == null) _mapController.move(location, 15);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:112: _showMessage('Could not get your location. Check GPS permissions.');
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:116: Future<void> _startLiveLocation() async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:117: final lastKnown = await LocationService.instance.getLastKnownLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:119: if (lastKnown != null && _myLocation == null) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:121: _myLocation = lastKnown;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:123: _isLoadingLocation = false;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:124: _hasLiveLocation = false;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:126: _mapController.move(widget.initialDestination ?? lastKnown, 15);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:130: await _locationSubscription?.cancel();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:131: _locationSubscription = LocationService.instance
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:132: .watchCurrentLocation()
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:134: (location) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:137: _myLocation = location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:138: if (_originFollowsGps) _origin = location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:139: _isLoadingLocation = false;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:140: _hasLiveLocation = true;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:145: _mapController.move(location, 15);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:153: _isLoadingLocation = false;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:154: _hasLiveLocation = false;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:160: void _onMapTap(LatLng point) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:208: void _useCurrentLocationAsOrigin() {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:209: if (_myLocation == null) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:210: _showMessage('Allow location access to set your starting point.');
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:215: _origin = _myLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:257: 'Nearby driver locations are live, but this app cannot request or '
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:271: final location = _origin ?? _myLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:272: if (location == null || _driverRefreshInProgress) return;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:282: location: location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:321: Positioned.fill(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:322: child: FlutterMap(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:323: mapController: _mapController,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:324: options: MapOptions(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:325: initialCenter: _initialMapCenter,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:329: onTap: (_, point) => _onMapTap(point),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:336: urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:338: tileProvider: MapTileCache.instance.provider,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:356: _buildMapMarkerLayer(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:360: TextSourceAttribution('© OpenStreetMap contributors'),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:366: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:372: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:375: child: _buildMapControls(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:377: Positioned(left: 16, right: 16, bottom: 12, child: _buildRideCard()),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:394: final previous = _previousDrivers[id]?.location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:396: ? current.location
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:397: : LatLng(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:399: (current.location.latitude - previous.latitude) *
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:402: (current.location.longitude - previous.longitude) *
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:405: _mapController.move(point, _mapController.camera.zoom);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:408: Widget _buildMapMarkerLayer() => AnimatedBuilder(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:410: builder: (context, _) => MarkerLayer(markers: _buildMapMarkers()),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:413: List<Marker> _buildMapMarkers() {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:415: if (_myLocation != null && _origin != _myLocation) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:420: point: _myLocation!,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:421: child: const _CurrentLocationMarker(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:450: icon: Icons.location_on,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:460: final zoom = _mapController.camera.zoom;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:461: final previous = _previousDrivers[driver.id]?.location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:463: ? driver.location
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:464: : LatLng(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:466: (driver.location.latitude - previous.latitude) *
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:469: (driver.location.longitude - previous.longitude) *
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:492: _mapController.move(driver.location, _mapController.camera.zoom);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:498: '${widget.transportType.name} · location updated '
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:511: _MapIconButton(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:530: color: _hasLiveLocation
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:539: _isLoadingLocation
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:540: ? 'Finding your location...'
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:541: : _hasLiveLocation
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:542: ? 'Your location'
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:543: : _myLocation != null
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:544: ? 'Saved location'
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:545: : 'Ghana · tap map to explore',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:555: _hasLiveLocation
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:557: : Icons.location_searching,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:598: : _myLocation == null
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:599: ? 'Waiting for your location...'
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:630: _RouteLocationButton(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:635: ? 'Current location'
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:659: _RouteLocationButton(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:660: icon: Icons.location_on,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:686: 'Tap FROM or TO, then tap the map to place its pin.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:694: onPressed: _myLocation == null
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:695: ? _loadCurrentLocation
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:696: : _useCurrentLocationAsOrigin,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:707: LatLng? point,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:709: LatLng? initialPoint,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:720: Widget _buildMapControls() {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:723: _MapIconButton(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:724: icon: _isLoadingLocation
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:727: ? Icons.my_location
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:728: : Icons.location_searching,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:729: tooltip: 'Center on my location',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:730: onPressed: _isLoadingLocation ? null : _loadCurrentLocation,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:733: _MapIconButton(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:735: onPressed: () => _mapController.move(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:736: _origin ?? _destination ?? _mapCenter,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:737: (_mapController.camera.zoom + 1).clamp(5.0, 18.0),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:741: _MapIconButton(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:743: onPressed: () => _mapController.move(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:744: _origin ?? _destination ?? _mapCenter,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:745: (_mapController.camera.zoom - 1).clamp(5.0, 18.0),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:909: ? 'Set both map pins to preview your route and estimated fare.'
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:926: ] else if (_myLocation != null &&
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:931: 'No approved drivers are currently sharing a fresh location nearby.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:994: class _MapIconButton extends StatelessWidget {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:995: const _MapIconButton({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:998: this.tooltip = 'Map control',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:1023: class _RouteLocationButton extends StatelessWidget {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:1024: const _RouteLocationButton({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:1130: class _CurrentLocationMarker extends StatelessWidget {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_map_screen.dart:1131: const _CurrentLocationMarker();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_type_screen.dart:5: import 'package:gharvest/screens/transport/transport_map_screen.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_type_screen.dart:8: /// Screen showing all transport types available in Ghana.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_type_screen.dart:18: final LatLng? initialOrigin;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_type_screen.dart:19: final LatLng? initialDestination;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_type_screen.dart:29: title: const Text('Transport in Ghana'),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_type_screen.dart:34: tooltip: 'Driver location sharing',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_type_screen.dart:35: icon: const Icon(Icons.my_location),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_type_screen.dart:46: itemCount: ghanaTransportTypes.length,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_type_screen.dart:49: final type = ghanaTransportTypes[index];
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_type_screen.dart:55: builder: (_) => TransportMapScreen(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\screens\transport\transport_type_screen.dart:75: final GhanaTransportType type;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:31: factory AiReply.fromJson(Map<String, dynamic> json) => AiReply(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:132: Future<Map<String, String>> _headers({bool json = false}) async => {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:161: Future<Map<String, String>> suggestListingFromPhoto(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:190: Future<Map<String, dynamic>> publishListing({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:223: Future<Map<String, dynamic>> listListings() async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:233: Future<Map<String, dynamic>> listOrders() async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:266: if (ai is! Map) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:273: reply: AiReply.fromJson(Map<String, dynamic>.from(ai)),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:314: if (ai is! Map) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:321: reply: AiReply.fromJson(Map<String, dynamic>.from(ai)),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:350: // Null values are omitted by the null-aware map entry syntax.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:376: Map<String, dynamic> _decode(http.Response response) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:381: if (body is Map<String, dynamic> && body['detail'] != null) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:389: if (body is! Map) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:392: return Map<String, dynamic>.from(body);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:414: : 'I can help check a market price. Tell me the crop and the market or location.';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ai_bridge_service.dart:421: : 'I can help you find buyers. Tell me the crop, quantity and your location.';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:1: /// ghanaian_text_normalizer.dart — text preprocessing for Ghanaian TTS.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:6: /// for Ghanaian contexts:
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:7: ///   - "GHS 120" → should be spoken as "one hundred and twenty Ghana cedis"
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:9: ///   - "Accra" → must not be pronounced as "AK-ra" (Ghanaian: "AH-kra")
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:23: /// 3. Ghanaian English has distinct vowel quality and prosody. Our job is to
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:32: /// - On-device G2P (that is the backend's job via ghana-g2p / espeak)
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:40: class GhanaianTextNormalizer {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:41: const GhanaianTextNormalizer._();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:52: ///   5. Ghanaian proper-noun protection (prevents mis-stress)
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:90: return text.replaceAllMapped(cedisRe, (m) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:119: return text.replaceAllMapped(numRe, (m) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:134: text = text.replaceAllMapped(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:138: text = text.replaceAllMapped(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:142: text = text.replaceAllMapped(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:151: text = text.replaceAllMapped(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:155: text = text.replaceAllMapped(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:161: text = text.replaceAllMapped(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:178: //   2. Known Ghanaian English domain terms → wrap
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:205: 'lorry', 'rider', 'booking', 'tracking', 'location', 'pickup',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:224: .map((m) => m.group(0)!)
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:249: // Source: Asante Twi counting conventions (speakghana.org, Akan literacy
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:290: // Sources: Akan literacy materials, SpeakGhana.org, verified against
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:384: // Pronunciation hints for words the backend Ghanaian TTS may mispronounce.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:385: // Format: canonical English form → preferred spoken form for Ghanaian TTS.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:387: // USAGE: This map is sent as metadata to the backend /api/v1/ai/tts endpoint
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:395: /// Values are the preferred spoken forms for Ghanaian English TTS.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:396: /// Ghanaian English note: vowels are often more open than British RP;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:397: /// place names follow local Ghanaian pronunciation conventions.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:398: const Map<String, String> kGHarvestPronunciationHints = {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:399: // ── Ghanaian place names ──────────────────────────────────────────────
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:400: // These are the most important for GHarvest — market locations matter.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:425: 'PLAN-tin', // Ghanaian: stress on first syllable, "tin" not "tayn"
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:427: 'pawpaw': 'PAW-paw', // papaya in Ghana
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:442: 'lorry': 'LOR-ree', // Ghanaian truck
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:459: const List<GhanaEvalPhrase> kGHarvestEvalPhrases = [
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:460: // ── Ghanaian English ──────────────────────────────────────────────────
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:461: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:468: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:473: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:479: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:486: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:495: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:501: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:507: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:513: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:521: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:527: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:533: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:536: text: '[Bank of Ghana] abɔ [interest rate] no so bio.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:541: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:547: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:553: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:559: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:564: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:570: GhanaEvalPhrase(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:579: class GhanaEvalPhrase {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\ghanaian_text_normalizer.dart:580: const GhanaEvalPhrase({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:1: import 'package:geolocator/geolocator.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:6: /// Provides the user's current GPS location with permission handling.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:7: class LocationService {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:8: LocationService._();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:9: static final LocationService instance = LocationService._();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:11: LatLng? _current;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:16: LatLng? get current => _current;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:20: Stream<LatLng> watchCurrentLocation() async* {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:21: final initial = await getCurrentLocation();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:23: const settings = LocationSettings(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:24: accuracy: LocationAccuracy.high,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:27: await for (final position in Geolocator.getPositionStream(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:28: locationSettings: settings,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:32: _current = LatLng(position.latitude, position.longitude);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:38: /// Requests location permission and fetches the current position.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:39: /// Returns null when a real position cannot be obtained.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:40: Future<LatLng?> getCurrentLocation() async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:42: bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:48: var permission = await Geolocator.checkPermission();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:49: if (permission == LocationPermission.denied) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:50: permission = await Geolocator.requestPermission();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:53: if (permission == LocationPermission.denied) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:59: if (permission == LocationPermission.deniedForever) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:65: final position = await Geolocator.getCurrentPosition(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:66: locationSettings: const LocationSettings(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:67: accuracy: LocationAccuracy.high,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:73: _current = LatLng(position.latitude, position.longitude);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:76: await prefs.setDouble('gharvest_last_latitude', position.latitude);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:77: await prefs.setDouble('gharvest_last_longitude', position.longitude);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:79: 'gharvest_last_location_time',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:90: Future<LatLng?> getLastKnownLocation({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:104: prefs.getString('gharvest_last_location_time') ?? '',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\location_service.dart:107: _current = LatLng(latitude, longitude);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\map_tile_cache.dart:4: import 'package:flutter_map_cache/flutter_map_cache.dart';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\map_tile_cache.dart:8: static const _keyPrefix = 'gharvest_map_tile_cache_';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\map_tile_cache.dart:26: Map<String, String?>? queryParams,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\map_tile_cache.dart:67: Map<String, String?>? queryParams,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\map_tile_cache.dart:102: Map<String, String?>? queryParams,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\map_tile_cache.dart:118: Map<String, dynamic> _encode(CacheResponse response) => {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\map_tile_cache.dart:149: final json = jsonDecode(encoded) as Map<String, dynamic>;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\map_tile_cache.dart:150: final control = json['cache_control'] as Map<String, dynamic>;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\map_tile_cache.dart:186: class MapTileCache {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\map_tile_cache.dart:187: MapTileCache._();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\map_tile_cache.dart:189: static final instance = MapTileCache._();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\offline_queue_service.dart:10: static const _locationUpdatesKey = 'gharvest_offline_location_updates';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\offline_queue_service.dart:12: Future<void> enqueueLocationUpdate({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\offline_queue_service.dart:13: required Map<String, dynamic> payload,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\offline_queue_service.dart:16: final pending = prefs.getStringList(_locationUpdatesKey) ?? const [];
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\offline_queue_service.dart:17: await prefs.setStringList(_locationUpdatesKey, [
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\offline_queue_service.dart:23: Future<List<Map<String, dynamic>>> getLocationUpdates() async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\offline_queue_service.dart:25: final pending = prefs.getStringList(_locationUpdatesKey) ?? const [];
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\offline_queue_service.dart:27: .map((entry) => jsonDecode(entry) as Map<String, dynamic>)
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\offline_queue_service.dart:31: Future<void> removeLocationUpdate(Map<String, dynamic> payload) async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\offline_queue_service.dart:33: final pending = prefs.getStringList(_locationUpdatesKey) ?? const [];
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\offline_queue_service.dart:36: await prefs.setStringList(_locationUpdatesKey, next);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\offline_queue_service.dart:39: Future<void> clearLocationUpdates() async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\offline_queue_service.dart:41: await prefs.remove(_locationUpdatesKey);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:9: final List<LatLng> points;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:29: required this.location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:38: final LatLng location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:44: /// Fetches road-following routes (OSRM public API) so the map shows real
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:45: /// Ghanaian roads instead of straight lines.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:54: Future<RoadRoute?> fetchRoadRoute(LatLng origin, LatLng destination) async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:67: final data = jsonDecode(res.body) as Map<String, dynamic>;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:71: final route = routes.first as Map<String, dynamic>;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:75: (route['geometry'] as Map<String, dynamic>?)?['coordinates']
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:80: final points = geometry.map((c) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:82: return LatLng(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:90: for (final leg in legs.whereType<Map<String, dynamic>>()) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:92: for (final step in legSteps.whereType<Map<String, dynamic>>()) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:94: step['maneuver'] as Map<String, dynamic>? ?? const {};
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:95: final maneuverLocation =
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:96: maneuver['location'] as List<dynamic>? ?? const [];
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:97: if (maneuverLocation.length < 2) continue;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:104: location: LatLng(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:105: (maneuverLocation[1] as num).toDouble(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:106: (maneuverLocation[0] as num).toDouble(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:129: LatLng origin,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:130: LatLng destination,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\routing_service.dart:144: static double _haversineKm(LatLng a, LatLng b) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\staff_operations_service.dart:28: factory StaffContentEntry.fromJson(Map<String, dynamic> json) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\staff_operations_service.dart:44: Map<String, dynamic> toJson() => {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\staff_operations_service.dart:176: Map<String, dynamic>.from(jsonDecode(item) as Map),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\staff_operations_service.dart:199: entries.map((item) => jsonEncode(item.toJson())),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\staff_operations_service.dart:225: entries.map((item) => jsonEncode(item.toJson())),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\staff_operations_service.dart:236: entries.map((item) => jsonEncode(item.toJson())),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\staff_operations_service.dart:247: entries.map((item) => jsonEncode(item.toJson())),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\staff_operations_service.dart:258: final json = Map<String, dynamic>.from(jsonDecode(item) as Map);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\staff_operations_service.dart:294: posts.map((item) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\staff_operations_service.dart:316: posts.map((item) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:27: required this.location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:35: final LatLng location;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:40: factory LiveTransportDriver.fromJson(Map<String, dynamic> json) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:46: location: LatLng(latitude, longitude),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:67: factory TransportDriverStatus.fromJson(Map<String, dynamic> json) =>
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:80: required this.pickupLocation,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:93: final String pickupLocation;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:103: factory TransportJob.fromJson(Map<String, dynamic> json) => TransportJob(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:106: pickupLocation: json['pickup_location'] as String,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:141: factory TransportProviderOption.fromJson(Map<String, dynamic> json) =>
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:172: factory TransportRequestResult.fromJson(Map<String, dynamic> json) =>
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:181: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:183: Map<String, dynamic>.from(provider as Map),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:209: final Map<String, double> summary;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:211: factory CommercialOperationResult.fromJson(Map<String, dynamic> json) =>
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:220: summary: Map<String, double>.from(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:221: (json['summary'] as Map).map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:222: (key, value) => MapEntry(key.toString(), (value as num).toDouble()),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:298: required List<Map<String, dynamic>> vehicles,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:299: required List<Map<String, dynamic>> documents,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:379: required List<Map<String, dynamic>> allocations,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:391: 'allocations': allocations,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:407: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:409: Map<String, dynamic>.from(operation as Map),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:434: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:435: (job) => TransportJob.fromJson(Map<String, dynamic>.from(job as Map)),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:471: Future<void> updateMyLocation({
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:472: required LatLng? location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:476: if (isOnline && location == null) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:477: throw ArgumentError.value(location, 'location', 'Required while online.');
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:480: if (location != null) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:481: payload['latitude'] = location.latitude;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:482: payload['longitude'] = location.longitude;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:486: await _sendLocationUpdate(payload);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:487: await _flushPendingLocationUpdates();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:489: await OfflineQueueService.instance.enqueueLocationUpdate(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:493: await OfflineQueueService.instance.enqueueLocationUpdate(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:497: await OfflineQueueService.instance.enqueueLocationUpdate(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:503: Future<void> _sendLocationUpdate(Map<String, dynamic> payload) async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:506: Uri.parse('$baseUrl/api/v1/transport/drivers/me/location'),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:514: Future<void> _flushPendingLocationUpdates() async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:515: final pending = await OfflineQueueService.instance.getLocationUpdates();
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:517: await _sendLocationUpdate(payload);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:518: await OfflineQueueService.instance.removeLocationUpdate(payload);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:523: required LatLng location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:529: 'latitude': location.latitude.toString(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:530: 'longitude': location.longitude.toString(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:540: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:542: Map<String, dynamic>.from(driver as Map),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:548: Future<Map<String, String>> _headers({bool json = false}) async => {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:554: Future<Map<String, String>> _authHeaders({bool json = false}) async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:558: 'Register this transport as a driver before enabling location sharing.',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:584: Map<String, dynamic> _decode(http.Response response) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:585: Map<String, dynamic> body = const {};
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\transport_tracking_service.dart:588: if (decoded is Map<String, dynamic>) body = decoded;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\weather_service.dart:20: /// Current weather summary for a location.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\weather_service.dart:22: final String locationName;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\weather_service.dart:33: required this.locationName,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\weather_service.dart:52: /// Fetches current + hourly weather for [location].
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\weather_service.dart:53: Future<WeatherSummary?> fetchWeather(LatLng location) async {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\weather_service.dart:55: '$_base?latitude=${location.latitude}&longitude=${location.longitude}'
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\weather_service.dart:67: final data = jsonDecode(res.body) as Map<String, dynamic>;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\weather_service.dart:68: final current = data['current'] as Map<String, dynamic>?;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\weather_service.dart:69: final hourly = data['hourly'] as Map<String, dynamic>?;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\weather_service.dart:112: locationName: _locationLabel(location),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\weather_service.dart:127: String _locationLabel(LatLng loc) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\weather_service.dart:128: // Approximate Ghanaian city labels by coordinates for a nicer UI.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\services\weather_service.dart:133: return 'Ghana';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:66: final Map<String, String> _moderatedCategories = {};
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:109: item.location.toLowerCase().contains(query);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:193: market: item.location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:211: location: item.location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:242: .whereType<Map>()
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:243: .map((row) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:244: final map = Map<String, dynamic>.from(row);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:246: id: map['id']?.toString() ?? '',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:247: title: map['crop']?.toString() ?? '',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:248: category: map['category']?.toString() ?? 'staples',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:249: priceGhc: (map['asking_price'] as num?)?.toDouble() ?? 0,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:250: unit: map['unit']?.toString() ?? 'unit',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:251: location: map['market']?.toString() ?? '',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:252: latitude: (map['latitude'] as num?)?.toDouble(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:253: longitude: (map['longitude'] as num?)?.toDouble(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:255: map['farmer_name']?.toString() ?? 'GHarvest farmer',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:256: stockAvailable: (map['quantity'] as num?)?.toInt() ?? 0,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:257: description: map['description']?.toString() ?? '',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:280: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:330: location: item.location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:520: Map<String, String>.from(jsonDecode(categories) as Map),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:534: _userListings.add(_itemFromMap(jsonDecode(encoded)));
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:542: _orderHistory.add(_orderFromMap(jsonDecode(encoded)));
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:554: _userListings.map((item) => jsonEncode(_itemToMap(item))).toList(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:558: _orderHistory.map((order) => jsonEncode(_orderToMap(order))).toList(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:579: Map<String, dynamic> _itemToMap(MarketplaceItem item) => {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:590: 'location': item.location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:604: MarketplaceItem _itemFromMap(dynamic value) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:605: final map = Map<String, dynamic>.from(value as Map);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:606: final encodedBytes = map['imageBytes'] as String?;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:608: id: map['id'] as String,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:609: title: map['title'] as String,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:610: category: map['category'] as String,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:611: imageUrl: map['imageUrl'] as String?,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:613: isVerified: map['isVerified'] as bool? ?? false,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:614: priceGhc: (map['priceGhc'] as num).toDouble(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:615: unit: map['unit'] as String? ?? 'unit',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:616: location: map['location'] as String? ?? '',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:617: latitude: (map['latitude'] as num?)?.toDouble(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:618: longitude: (map['longitude'] as num?)?.toDouble(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:619: sellerName: map['sellerName'] as String? ?? '',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:620: farmerPhone: map['farmerPhone'] as String? ?? '',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:621: distanceKm: (map['distanceKm'] as num?)?.toDouble() ?? 0,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:622: stockAvailable: (map['stockAvailable'] as num?)?.toInt() ?? 0,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:623: deliveryEta: map['deliveryEta'] as String? ?? '24h',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:624: description: map['description'] as String? ?? '',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:625: rating: (map['rating'] as num?)?.toDouble() ?? 0,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:626: tags: (map['tags'] as List<dynamic>? ?? []).cast<String>(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:627: isAvailable: map['isAvailable'] as bool? ?? true,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:631: Map<String, dynamic> _orderToMap(Order order) => {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:634: .map(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:635: (line) => {'item': _itemToMap(line.item), 'quantity': line.quantity},
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:646: Order _orderFromMap(dynamic value) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:647: final map = Map<String, dynamic>.from(value as Map);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:648: final lines = (map['items'] as List<dynamic>).map((entry) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:649: final line = Map<String, dynamic>.from(entry as Map);
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:651: item: _itemFromMap(line['item']),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:656: id: map['id'] as String,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:658: subtotal: (map['subtotal'] as num).toDouble(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:659: escrowFee: (map['escrowFee'] as num).toDouble(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:660: total: (map['total'] as num).toDouble(),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:661: paymentMethod: map['paymentMethod'] as String,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:662: status: OrderStatus.values.byName(map['status'] as String),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\state\marketplace_controller.dart:663: createdAt: DateTime.parse(map['createdAt'] as String),
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\ai_navigation_panel.dart:68: icon: Icons.map_rounded,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\ai_navigation_panel.dart:69: label: 'Map',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\ai_navigation_panel.dart:70: target: AppNavigationTarget.map,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\ai_navigation_panel.dart:71: tooltip: 'Open map view',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\ai_navigation_panel.dart:267: } else if (lower.contains('english') || lower.contains('ghana')) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\ai_navigation_panel.dart:273: return 'Language set to ${lang == 'tw' ? 'Twi' : 'English (Ghana)'}.';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\ai_navigation_panel.dart:300: if (lower.contains('where am i') || lower.contains('current location')) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\ai_navigation_panel.dart:301: return 'I can\'t access GPS directly, but you can check the Map tab for your location.';
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\ai_navigation_panel.dart:315: case AppNavigationTarget.map:
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\ai_navigation_panel.dart:316: return ['map', 'location', 'nearby', 'find'];
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\ai_navigation_panel.dart:330: • "Go to Home/Market/Map/Profile/Activity/Transport/Orders/Settings"
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\ai_navigation_panel.dart:344: _scrollController.position.maxScrollExtent,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\ai_navigation_panel.dart:374: return Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\ai_navigation_panel.dart:858: map,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\map_landing_background.dart:3: /// Shows the local map image behind the transport choices.
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\map_landing_background.dart:4: class MapLandingBackground extends StatelessWidget {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\map_landing_background.dart:5: const MapLandingBackground({super.key, required this.child});
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\map_landing_background.dart:16: 'assets/images/map.jpg',
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\marketplace_farmer_tile.dart:42: item.farmerPhone.isEmpty ? item.location : item.farmerPhone,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\marketplace_product_card.dart:35: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\marketplace_product_card.dart:65: Positioned(
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\marketplace_product_card.dart:130: item.location,
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\reaction_button.dart:19: /// The current emoji -> count map (e.g. {'👍': 3, '❤️': 2}).
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\reaction_button.dart:20: final Map<String, int> reactions;
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\reaction_button.dart:127: children: kReactionEmojis.map((emoji) {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\voice_waveform.dart:27: const Map<VoiceLoopState, String> kVoiceStateLabel = {
+C:\Users\Johannes\GeoHarvest_6.1_Actual_Clean\geoharvest\lib\widgets\voice_waveform.dart:114: // Natural-looking resting position: bars gently spread around the middle.

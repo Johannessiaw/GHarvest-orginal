@@ -43,8 +43,8 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
     const _ChatEntry(
       isUser: false,
       text:
-          'Hello. I am Kofi. Speak or type what you need, and I will help with'
-          ' farming, markets, transport and orders.',
+          'Akwaaba! Me yɛ Kofi. Mɛboa wo wɔ nnɔbaeɛ, gua boɔ, adetɔfo, '
+          'transport ne orders ho. Ka me asɛm.',
     ),
   ];
 
@@ -77,7 +77,11 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
   Future<void> _loadVoicePreferences() async {
     await _assistant.loadPreferences();
     if (!mounted) return;
-    setState(() => _language = _assistant.selectedLanguage);
+    final preferred = {'en-GH', 'tw'}.contains(_assistant.selectedLanguage)
+        ? _assistant.selectedLanguage
+        : 'en-GH';
+    setState(() => _language = preferred);
+    await _assistant.setLanguage(preferred);
   }
 
   // ── Text chat (unchanged from original) ───────────────────────────────────
@@ -145,9 +149,7 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
           _conversation.add(_ChatEntry(isUser: false, text: errorMessage));
         } else if (reply != null) {
           if (reply.transcript.trim().isNotEmpty) {
-            _conversation.add(
-              _ChatEntry(isUser: true, text: reply.transcript),
-            );
+            _conversation.add(_ChatEntry(isUser: true, text: reply.transcript));
           }
           _conversation.add(
             _ChatEntry(isUser: false, text: reply.reply.message),
@@ -156,8 +158,7 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
           _conversation.add(
             const _ChatEntry(
               isUser: false,
-              text:
-                  'I could not understand that recording. Please try again.',
+              text: 'I could not understand that recording. Please try again.',
             ),
           );
         }
@@ -177,8 +178,9 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
       if (mounted) setState(() {});
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.toString())));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.toString())));
       }
     }
   }
@@ -202,10 +204,7 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
     } else {
       // Enable continuous mode — implies autoSpeak so the loop can work.
       await _assistant.savePreferences(
-        _assistant.voicePrefs.copyWith(
-          continuousMode: true,
-          autoSpeak: true,
-        ),
+        _assistant.voicePrefs.copyWith(continuousMode: true, autoSpeak: true),
       );
       await loop.startContinuousMode();
     }
@@ -225,24 +224,27 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
                 'Kofi language',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
-              subtitle: Text(
-                'Text can use all 18. Voice requires a verified pack.',
-              ),
+              subtitle: Text('Choose Twi or English for Kofi voice.'),
             ),
-            ...gHarvestLanguages.map(
-              (language) => ListTile(
-                title: Text(language.name),
-                subtitle: Text(
-                  language.voiceReady
-                      ? '${language.nativeName} • Ghanaian voice ready'
-                      : '${language.nativeName} • voice pack pending',
+            ...gHarvestLanguages
+                .where(
+                  (language) =>
+                      language.code == 'en-GH' || language.code == 'tw',
+                )
+                .map(
+                  (language) => ListTile(
+                    title: Text(language.name),
+                    subtitle: Text(
+                      language.voiceReady
+                          ? '${language.nativeName} • Ghanaian voice ready'
+                          : '${language.nativeName} • voice pack pending',
+                    ),
+                    trailing: _language == language.code
+                        ? const Icon(Icons.check)
+                        : null,
+                    onTap: () => Navigator.pop(context, language.code),
+                  ),
                 ),
-                trailing: _language == language.code
-                    ? const Icon(Icons.check)
-                    : null,
-                onTap: () => Navigator.pop(context, language.code),
-              ),
-            ),
           ],
         ),
       ),
@@ -284,9 +286,7 @@ class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
         );
         if (lastKofi.text != response.trim()) {
           setState(() {
-            _conversation.add(
-              _ChatEntry(isUser: false, text: response.trim()),
-            );
+            _conversation.add(_ChatEntry(isUser: false, text: response.trim()));
           });
           _scrollToBottom();
         }
@@ -376,6 +376,17 @@ class _VoiceAssistantView extends StatefulWidget {
 class _VoiceAssistantViewState extends State<_VoiceAssistantView> {
   VoiceLoopState _prevLoopState = VoiceLoopState.idle;
 
+  Future<void> _playResponse(String text) async {
+    try {
+      await VoiceAssistant.instance.speak(text);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Kofi could not play this response: $error')),
+      );
+    }
+  }
+
   @override
   void didUpdateWidget(_VoiceAssistantView old) {
     super.didUpdateWidget(old);
@@ -395,7 +406,8 @@ class _VoiceAssistantViewState extends State<_VoiceAssistantView> {
     final loopState = loop.state;
 
     // Mic button behaviour depends on mode.
-    final micActive = isRecordingManually ||
+    final micActive =
+        isRecordingManually ||
         loopState == VoiceLoopState.listening ||
         loopState == VoiceLoopState.userSpeaking ||
         loopState == VoiceLoopState.calibrating;
@@ -513,10 +525,7 @@ class _VoiceAssistantViewState extends State<_VoiceAssistantView> {
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
         border: Border(
-          bottom: BorderSide(
-            color: Theme.of(context).dividerColor,
-            width: 0.5,
-          ),
+          bottom: BorderSide(color: Theme.of(context).dividerColor, width: 0.5),
         ),
       ),
       child: Column(
@@ -545,14 +554,16 @@ class _VoiceAssistantViewState extends State<_VoiceAssistantView> {
               ),
             ),
           ],
-          if (loop.state == VoiceLoopState.error &&
-              loop.lastError != null) ...[
+          if (loop.state == VoiceLoopState.error && loop.lastError != null) ...[
             const SizedBox(height: 4),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.warning_amber_rounded,
-                    size: 14, color: Colors.redAccent),
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  size: 14,
+                  color: Colors.redAccent,
+                ),
                 const SizedBox(width: 4),
                 Flexible(
                   child: Text(
@@ -622,7 +633,7 @@ class _VoiceAssistantViewState extends State<_VoiceAssistantView> {
                 padding: const EdgeInsets.only(left: 6),
                 child: IconButton(
                   visualDensity: VisualDensity.compact,
-                  onPressed: () => assistant.speak(item.text),
+                  onPressed: () => _playResponse(item.text),
                   icon: const Icon(Icons.volume_up_rounded, size: 18),
                   tooltip: 'Play response audio',
                   padding: EdgeInsets.zero,
@@ -645,7 +656,8 @@ class _VoiceAssistantViewState extends State<_VoiceAssistantView> {
     required bool isContinuous,
     required VoiceLoopController loop,
   }) {
-    final inputDisabled = widget.busy ||
+    final inputDisabled =
+        widget.busy ||
         loop.state == VoiceLoopState.processingSTT ||
         loop.state == VoiceLoopState.thinking;
 
@@ -723,7 +735,8 @@ class _VoiceAssistantViewState extends State<_VoiceAssistantView> {
               icon: Icon(micIcon),
               tooltip: micTooltip,
               style: IconButton.styleFrom(
-                backgroundColor: micColor ?? Theme.of(context).colorScheme.primary,
+                backgroundColor:
+                    micColor ?? Theme.of(context).colorScheme.primary,
                 foregroundColor: Colors.white,
               ),
             ),
@@ -788,16 +801,17 @@ class _ThinkingIndicatorState extends State<_ThinkingIndicator>
             Icon(
               Icons.more_horiz_rounded,
               size: 18,
-              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.7),
+              color: Theme.of(
+                context,
+              ).colorScheme.primary.withValues(alpha: 0.7),
             ),
             const SizedBox(width: 6),
             Text(
               'Kofi is working…',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.6),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.6),
               ),
             ),
           ],

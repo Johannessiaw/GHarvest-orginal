@@ -4,6 +4,7 @@ import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/signin_screen.dart';
 import 'package:gharvest/main_shell.dart';
 import 'package:gharvest/auth_service.dart';
+import 'package:gharvest/services/location_service.dart';
 
 /// Professional first-launch interlude showcasing high-quality agricultural
 /// produce imagery before entering the app.
@@ -50,6 +51,7 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> _getStarted() async {
+    await LocationService.instance.getCurrentLocation();
     await AuthService.instance.restoreSession();
     if (!mounted) return;
     Navigator.of(context).pushReplacement(

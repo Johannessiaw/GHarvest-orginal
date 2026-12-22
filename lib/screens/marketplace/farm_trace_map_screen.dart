@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/models/marketplace_models.dart';
+import 'package:gharvest/screens/transport/transport_type_screen.dart';
+import 'package:gharvest/services/location_service.dart';
 import 'package:gharvest/services/routing_service.dart';
 import 'package:gharvest/voice_assistant.dart';
 import 'package:latlong2/latlong.dart';
@@ -17,33 +19,99 @@ class FarmTraceMapScreen extends StatefulWidget {
 }
 
 class _FarmTraceMapScreenState extends State<FarmTraceMapScreen> {
-  RoadRoute? _route;
-  bool _isLoading = false;
+  final _mapController = MapController();
 
-  // Derive a stable pseudo-location from the item id so each item maps to a
-  // distinct point around Ghana.
-  LatLng get _farmLocation {
-    final hash = widget.item.id.hashCode.abs();
-    final lat = 5.6 + (hash % 300) / 1000.0; // 5.6 – 5.9
-    final lon = -0.3 + (hash % 250) / 1000.0; // -0.3 – -0.05
-    return LatLng(lat, lon);
+  RoadRoute? _route;
+  LatLng? _myLocation;
+  bool _isLoading = false;
+  bool _isMapReady = false;
+
+  LatLng? get _farmLocation {
+    if (widget.item.latitude == null || widget.item.longitude == null) {
+      return null;
+    }
+    final point = LatLng(widget.item.latitude!, widget.item.longitude!);
+    return LocationService.isInGhana(point) ? point : null;
   }
 
-  static final LatLng _myLocation = const LatLng(5.6037, -0.1870); // Accra
+  @override
+  void initState() {
+    super.initState();
+    _loadLocation();
+  }
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  void _safeMove(LatLng point, double zoom) {
+    if (!LocationService.isInGhana(point) || !_isMapReady) return;
+    _mapController.move(point, zoom.clamp(6.0, 17.0).toDouble());
+  }
+
+  Future<void> _loadLocation() async {
+    final cached = await LocationService.instance.getLastKnownLocation();
+    if (mounted && cached != null) {
+      setState(() => _myLocation = cached);
+      if (_farmLocation == null) {
+        _safeMove(cached, 14);
+      }
+    }
+
+    final location = await LocationService.instance.getCurrentLocation();
+    if (!mounted) return;
+    if (location != null) {
+      setState(() => _myLocation = location);
+      if (_farmLocation == null) {
+        _safeMove(location, 14);
+      }
+    }
+  }
 
   Future<void> _fetchRoute() async {
+    final farmLocation = _farmLocation;
+    final myLocation = _myLocation;
+    if (farmLocation == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('The seller has not pinned an exact collection point.'),
+        ),
+      );
+      return;
+    }
+    if (myLocation == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Allow GPS to preview a route from you.')),
+      );
+      return;
+    }
+    if (!LocationService.isInGhana(myLocation)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Your GPS location is outside Ghana. Map is limited to Ghana.',
+          ),
+        ),
+      );
+      return;
+    }
+
     setState(() => _isLoading = true);
     final route = await RoutingService.instance.fetchRoadRoute(
-      _myLocation,
-      _farmLocation,
+      myLocation,
+      farmLocation,
     );
     if (!mounted) return;
+
     setState(() {
       _route =
           route ??
-          RoutingService.straightLineRoute(_myLocation, _farmLocation, 30);
+          RoutingService.straightLineRoute(myLocation, farmLocation, 30);
       _isLoading = false;
     });
+
     VoiceAssistant.instance.speak(
       'Wo afuwa no na ɛwɔ ha. Na ɛbɛn kwan bɛyɛ kilomita 2.',
     );
@@ -52,27 +120,51 @@ class _FarmTraceMapScreenState extends State<FarmTraceMapScreen> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
+    final theme = Theme.of(context);
+    final validMyLocation =
+        (_myLocation != null && LocationService.isInGhana(_myLocation!))
+        ? _myLocation!
+        : null;
+    final initialCenter =
+        _farmLocation ?? validMyLocation ?? LocationService.ghanaCenter;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('Trace Farm on Map'),
-        backgroundColor: AppColors.primary,
+        title: const Text('Produce collection point'),
+        backgroundColor: theme.colorScheme.primary,
+        foregroundColor: theme.colorScheme.onPrimary,
       ),
       body: Column(
         children: [
           Expanded(
             child: FlutterMap(
+              mapController: _mapController,
               options: MapOptions(
-                initialCenter: _farmLocation,
-                initialZoom: 13,
-                minZoom: 5,
-                maxZoom: 17,
+                initialCenter: initialCenter,
+                initialZoom: (_farmLocation == null && validMyLocation == null)
+                    ? 6.5
+                    : 14,
+                minZoom: 6.0,
+                maxZoom: 17.0,
+                cameraConstraint: CameraConstraint.contain(
+                  bounds: LocationService.ghanaBounds,
+                ),
+                onMapReady: () {
+                  _isMapReady = true;
+                  final target = _farmLocation ?? validMyLocation;
+                  if (target != null) {
+                    _safeMove(target, 14);
+                  }
+                },
                 onTap: (_, _) => _fetchRoute(),
+                interactionOptions: const InteractionOptions(
+                  flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                ),
               ),
               children: [
                 TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  urlTemplate: 'https://openstreetmap.org{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.gharvest.app',
                 ),
                 if (_route != null)
@@ -87,26 +179,28 @@ class _FarmTraceMapScreenState extends State<FarmTraceMapScreen> {
                   ),
                 MarkerLayer(
                   markers: [
-                    Marker(
-                      width: 48,
-                      height: 48,
-                      point: _farmLocation,
-                      child: const Icon(
-                        Icons.agriculture,
-                        color: AppColors.primary,
-                        size: 40,
+                    if (_farmLocation != null)
+                      Marker(
+                        width: 48,
+                        height: 48,
+                        point: _farmLocation!,
+                        child: const Icon(
+                          Icons.agriculture,
+                          color: AppColors.primary,
+                          size: 40,
+                        ),
                       ),
-                    ),
-                    Marker(
-                      width: 40,
-                      height: 40,
-                      point: _myLocation,
-                      child: const Icon(
-                        Icons.my_location,
-                        color: Colors.blue,
-                        size: 32,
+                    if (validMyLocation != null)
+                      Marker(
+                        width: 40,
+                        height: 40,
+                        point: validMyLocation,
+                        child: const Icon(
+                          Icons.my_location,
+                          color: Colors.blue,
+                          size: 32,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ],
@@ -115,9 +209,9 @@ class _FarmTraceMapScreenState extends State<FarmTraceMapScreen> {
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(20),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              boxShadow: [
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              boxShadow: const [
                 BoxShadow(
                   color: Colors.black12,
                   blurRadius: 12,
@@ -138,17 +232,21 @@ class _FarmTraceMapScreenState extends State<FarmTraceMapScreen> {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.place_outlined,
-                      color: AppColors.muted,
+                      color: theme.colorScheme.onSurfaceVariant,
                       size: 16,
                     ),
                     const SizedBox(width: 4),
-                    Text(
-                      'Seller location: ${item.location}',
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 14,
+                    Expanded(
+                      child: Text(
+                        _farmLocation == null
+                            ? 'Exact collection point not pinned'
+                            : 'Collection point: ${item.location}',
+                        style: TextStyle(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontSize: 14,
+                        ),
                       ),
                     ),
                   ],
@@ -158,7 +256,7 @@ class _FarmTraceMapScreenState extends State<FarmTraceMapScreen> {
                   children: [
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: _fetchRoute,
+                        onPressed: _farmLocation == null ? null : _fetchRoute,
                         style: FilledButton.styleFrom(
                           backgroundColor: AppColors.primary,
                           minimumSize: const Size.fromHeight(48),
@@ -167,20 +265,39 @@ class _FarmTraceMapScreenState extends State<FarmTraceMapScreen> {
                           ),
                         ),
                         icon: _isLoading
-                            ? const SizedBox(
+                            ? SizedBox(
                                 width: 18,
                                 height: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: Colors.white,
+                                  color: theme.colorScheme.onPrimary,
                                 ),
                               )
                             : const Icon(Icons.route),
-                        label: const Text('Show road route'),
+                        label: const Text('Route from my location'),
                       ),
                     ),
                   ],
                 ),
+                if (_farmLocation != null) ...[
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => TransportTypeScreen(
+                            initialDestination: _farmLocation,
+                            destinationLabel: item.location.isEmpty
+                                ? item.title
+                                : '${item.title} · ${item.location}',
+                          ),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.local_shipping_outlined),
+                    label: const Text('Find transport to this produce'),
+                  ),
+                ],
                 if (_route != null) ...[
                   const SizedBox(height: 12),
                   Row(

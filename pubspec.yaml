@@ -33,13 +33,13 @@ dependencies:
 
   flutter_map: ^8.3.2
   latlong2: ^0.10.1
-  flutter_tts: ^4.2.5
   audioplayers: ^6.4.0
   record: ^6.2.1
   path_provider: ^2.1.5
   path: ^1.9.1
   image_picker: ^1.2.3
   video_player: ^2.10.0
+  web: ^1.1.1
   provider: ^6.0.5
   http: ^1.2.0
   geolocator: ^14.0.3
@@ -47,6 +47,9 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   google_fonts: ^6.2.1
   url_launcher: ^6.3.1
+  model_viewer_plus: ^1.10.0
+  flutter_map_cache: ^2.1.2
+  dio_cache_interceptor: ^4.1.0
 
 dev_dependencies:
   flutter_test:
@@ -76,6 +79,7 @@ flutter:
     - assets/images/map.jpg
     - assets/images/marketplace/
     - assets/images/splash/
+    - assets/models/
     - assets/web/index.html
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

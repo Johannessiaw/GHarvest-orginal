@@ -36,17 +36,21 @@ const gHarvestLanguages = <GHarvestLanguage>[
     code: 'en-GH',
     name: 'Ghanaian English',
     nativeName: 'English',
-    voiceReady: true, // backend route; actual provider availability is checked at request time     // Griot Nano 1, greedy CTC
-    dialectNote: 'Ghanaian English prosody — distinct from US/UK. '
-        'poto-tts uses a 104k-word Ghanaian lexicon covering Accra, Kumasi, '
-        'Takoradi and common Ghanaian proper nouns. License: MIT (commercial-safe).',
+    voiceReady:
+        true, // backend route; actual provider availability is checked at request time     // Griot Nano 1, greedy CTC
+    dialectNote:
+        'Ghanaian English prosody — distinct from US/UK. '
+        'Kasa TTS uses the configured Ghanaian speech model for Accra, Kumasi, '
+        'Takoradi and common Ghanaian proper nouns.',
   ),
   GHarvestLanguage(
     code: 'tw',
     name: 'Twi / Akan (Asante)',
     nativeName: 'Asante Twi',
-    voiceReady: true, // backend route; actual provider availability is checked at request time     // KASA-42
-    dialectNote: 'Asante dialect — the most widely spoken and best-supported. '
+    voiceReady:
+        true, // backend route; actual provider availability is checked at request time     // KASA-42
+    dialectNote:
+        'Asante dialect — the most widely spoken and best-supported. '
         'Voice routing: twi-6 for pure Twi (26.8% phoneme error), '
         'twi-1 for code-switching (59.8% phoneme error). '
         'English words in Twi text should use [bracket] notation for '
@@ -56,8 +60,10 @@ const gHarvestLanguages = <GHarvestLanguage>[
     code: 'ak',
     name: 'Twi / Akan (Akuapem)',
     nativeName: 'Akuapem Twi',
-    voiceReady: false, // dedicated Akuapem TTS must be configured; no silent accent claim      // KASA-42 — significantly worse than Asante
-    dialectNote: 'Literary dialect with distinct orthography. '
+    voiceReady:
+        false, // dedicated Akuapem TTS must be configured; no silent accent claim      // KASA-42 — significantly worse than Asante
+    dialectNote:
+        'Literary dialect with distinct orthography. '
         'ASR WER is 41.6% vs Asante 29.5% — do not treat them as equivalent. '
         'TTS falls back to Asante voice which may mispronounce Akuapem-specific forms.',
   ),
@@ -65,8 +71,10 @@ const gHarvestLanguages = <GHarvestLanguage>[
     code: 'fat',
     name: 'Fante',
     nativeName: 'Mfantse',
-    voiceReady: false, // no verified Ghanaian-accented TTS route configured by default      // KASA-42
-    dialectNote: 'Related Akan variety. Good ASR (25.1% WER). '
+    voiceReady:
+        false, // no verified Ghanaian-accented TTS route configured by default      // KASA-42
+    dialectNote:
+        'Related Akan variety. Good ASR (25.1% WER). '
         'Fante can be confused with Twi by the language-ID model out-of-domain.',
   ),
   GHarvestLanguage(
@@ -74,7 +82,8 @@ const gHarvestLanguages = <GHarvestLanguage>[
     name: 'Ga',
     nativeName: 'Gegã',
     voiceReady: false, // Griot Nano 1 — best in that model
-    dialectNote: 'Best ASR performance in Griot Nano 1 (15.8% WER). '
+    dialectNote:
+        'Best ASR performance in Griot Nano 1 (15.8% WER). '
         'No verified Ghanaian-accented TTS currently available.',
   ),
   GHarvestLanguage(
@@ -82,7 +91,8 @@ const gHarvestLanguages = <GHarvestLanguage>[
     name: 'Ewe',
     nativeName: 'Eʋegbe',
     voiceReady: false,
-    dialectNote: 'Tonal language — tone marks in text affect pronunciation. '
+    dialectNote:
+        'Tonal language — tone marks in text affect pronunciation. '
         'MMS TTS available but not Ghanaian-quality.',
   ),
   GHarvestLanguage(
@@ -171,6 +181,7 @@ const gHarvestLanguages = <GHarvestLanguage>[
     name: 'Ahanta',
     nativeName: 'A ɠanta',
     voiceReady: false,
-    dialectNote: 'No ASR or TTS. Akan family — Fante is nearest available relative.',
+    dialectNote:
+        'No ASR or TTS. Akan family — Fante is nearest available relative.',
   ),
 ];

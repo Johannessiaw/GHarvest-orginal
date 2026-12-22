@@ -11,6 +11,7 @@ class MarketplaceLandingScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<MarketplaceController>();
+    final colors = Theme.of(context).colorScheme;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
@@ -27,7 +28,7 @@ class MarketplaceLandingScreen extends StatelessWidget {
                   children: [
                     Text(
                       'Shared listings are unavailable: ${controller.listingSyncError}',
-                      style: const TextStyle(color: AppColors.text),
+                      style: TextStyle(color: colors.onSurface),
                     ),
                     TextButton(
                       onPressed: controller.refreshSharedListings,

@@ -10,12 +10,13 @@ class MarketplaceFarmerTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: theme.colorScheme.outline),
       ),
       child: Row(
         children: [
@@ -39,21 +40,24 @@ class MarketplaceFarmerTile extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   item.farmerPhone.isEmpty ? item.location : item.farmerPhone,
-                  style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.place_outlined,
-                      color: AppColors.muted,
+                      color: theme.colorScheme.onSurfaceVariant,
                       size: 13,
                     ),
                     const SizedBox(width: 2),
                     Text(
                       '${item.distanceKm.toStringAsFixed(1)} km away · ${item.deliveryEta}',
-                      style: const TextStyle(
-                        color: AppColors.muted,
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurfaceVariant,
                         fontSize: 12,
                       ),
                     ),

@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:gharvest/services/ai_bridge_service.dart';
+import 'package:gharvest/services/offline_queue_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -71,6 +73,158 @@ class TransportDriverStatus {
       );
 }
 
+class TransportJob {
+  const TransportJob({
+    required this.id,
+    required this.status,
+    required this.pickupLocation,
+    required this.destination,
+    required this.cargo,
+    required this.createdAt,
+    required this.updatedAt,
+    this.bookingId,
+    this.quantity,
+    this.unit,
+    this.pickupDeadline,
+  });
+
+  final String id;
+  final String status;
+  final String pickupLocation;
+  final String destination;
+  final String cargo;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final String? bookingId;
+  final double? quantity;
+  final String? unit;
+  final DateTime? pickupDeadline;
+
+  factory TransportJob.fromJson(Map<String, dynamic> json) => TransportJob(
+    id: json['id'] as String,
+    status: json['status'] as String,
+    pickupLocation: json['pickup_location'] as String,
+    destination: json['destination'] as String,
+    cargo: json['cargo'] as String,
+    createdAt: DateTime.parse(json['created_at'] as String),
+    updatedAt: DateTime.parse(json['updated_at'] as String),
+    bookingId: json['booking_id'] as String?,
+    quantity: (json['quantity'] as num?)?.toDouble(),
+    unit: (json['unit'] as String?)?.isNotEmpty == true
+        ? json['unit'] as String
+        : null,
+    pickupDeadline: json['pickup_deadline'] == null
+        ? null
+        : DateTime.parse(json['pickup_deadline'] as String),
+  );
+}
+
+class TransportProviderOption {
+  const TransportProviderOption({
+    required this.id,
+    required this.name,
+    required this.capacity,
+    required this.unit,
+    required this.rating,
+    required this.estimatedCost,
+    required this.etaMinutes,
+  });
+
+  final String id;
+  final String name;
+  final double capacity;
+  final String unit;
+  final double rating;
+  final double estimatedCost;
+  final int etaMinutes;
+
+  factory TransportProviderOption.fromJson(Map<String, dynamic> json) =>
+      TransportProviderOption(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        capacity: (json['capacity'] as num).toDouble(),
+        unit: json['unit'] as String,
+        rating: (json['rating'] as num).toDouble(),
+        estimatedCost: (json['estimated_cost'] as num).toDouble(),
+        etaMinutes: (json['eta_minutes'] as num).toInt(),
+      );
+}
+
+class TransportRequestResult {
+  const TransportRequestResult({
+    required this.requestId,
+    required this.origin,
+    required this.destination,
+    required this.produce,
+    required this.quantity,
+    required this.unit,
+    required this.providers,
+  });
+
+  final String requestId;
+  final String origin;
+  final String destination;
+  final String produce;
+  final double quantity;
+  final String unit;
+  final List<TransportProviderOption> providers;
+
+  factory TransportRequestResult.fromJson(Map<String, dynamic> json) =>
+      TransportRequestResult(
+        requestId: json['request_id'] as String,
+        origin: json['origin'] as String,
+        destination: json['destination'] as String,
+        produce: json['produce'] as String,
+        quantity: (json['quantity'] as num).toDouble(),
+        unit: json['unit'] as String,
+        providers: (json['providers'] as List<dynamic>)
+            .map(
+              (provider) => TransportProviderOption.fromJson(
+                Map<String, dynamic>.from(provider as Map),
+              ),
+            )
+            .toList(),
+      );
+}
+
+class CommercialOperationResult {
+  const CommercialOperationResult({
+    required this.id,
+    required this.name,
+    required this.crop,
+    required this.requestedQuantity,
+    required this.unit,
+    required this.destination,
+    required this.status,
+    required this.summary,
+  });
+
+  final String id;
+  final String name;
+  final String crop;
+  final double requestedQuantity;
+  final String unit;
+  final String destination;
+  final String status;
+  final Map<String, double> summary;
+
+  factory CommercialOperationResult.fromJson(Map<String, dynamic> json) =>
+      CommercialOperationResult(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        crop: json['crop'] as String,
+        requestedQuantity: (json['requested_quantity'] as num).toDouble(),
+        unit: json['unit'] as String,
+        destination: json['destination'] as String,
+        status: json['status'] as String,
+        summary: Map<String, double>.from(
+          (json['summary'] as Map).map(
+            (key, value) => MapEntry(key.toString(), (value as num).toDouble()),
+          ),
+        ),
+      );
+}
+
 class TransportTrackingService {
   TransportTrackingService._();
 
@@ -125,6 +279,139 @@ class TransportTrackingService {
     return driverId;
   }
 
+  Future<String> registerProvider({
+    required String registrationType,
+    required List<String> roles,
+    required String name,
+    required String phone,
+    required String identityType,
+    required String identityNumber,
+    required String drivingLicense,
+    required String address,
+    required String operatingArea,
+    required String operatingRegions,
+    required String preferredRoutes,
+    required String goodsTypes,
+    required bool multiplePickup,
+    required bool returnTrip,
+    required String schedule,
+    required List<Map<String, dynamic>> vehicles,
+    required List<Map<String, dynamic>> documents,
+  }) async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/v1/transport/providers/register'),
+          headers: await _headers(json: true),
+          body: jsonEncode({
+            'registration_type': registrationType,
+            'roles': roles,
+            'name': name,
+            'phone': phone,
+            'identity_type': identityType,
+            'identity_number': identityNumber,
+            'driving_license': drivingLicense,
+            'address': address,
+            'operating_area': operatingArea,
+            'operating_regions': operatingRegions,
+            'preferred_routes': preferredRoutes,
+            'goods_types': goodsTypes,
+            'multiple_pickup': multiplePickup,
+            'return_trip': returnTrip,
+            'schedule': schedule,
+            'vehicles': vehicles,
+            'documents': documents,
+          }),
+        )
+        .timeout(const Duration(seconds: 15));
+    final body = _decode(response);
+    return body['application_id'] as String;
+  }
+
+  Future<TransportRequestResult> createTransportationRequest({
+    required String sourceType,
+    required String sourceId,
+    required String origin,
+    required String destination,
+    required String produce,
+    required double quantity,
+    required String unit,
+    String? pickupDeadline,
+  }) async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/v1/transport/requests'),
+          headers: await _headers(json: true),
+          body: jsonEncode({
+            'source_type': sourceType,
+            'source_id': sourceId,
+            'origin': origin,
+            'destination': destination,
+            'produce': produce,
+            'quantity': quantity,
+            'unit': unit,
+            'pickup_deadline': pickupDeadline,
+          }),
+        )
+        .timeout(const Duration(seconds: 12));
+    return TransportRequestResult.fromJson(_decode(response));
+  }
+
+  Future<void> bookTransportationRequest({
+    required String requestId,
+    required String transporterId,
+  }) async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/v1/transport/requests/$requestId/book'),
+          headers: await _headers(json: true),
+          body: jsonEncode({'transporter_id': transporterId}),
+        )
+        .timeout(const Duration(seconds: 12));
+    _decode(response);
+  }
+
+  Future<String> createCommercialOperation({
+    required String name,
+    required String crop,
+    required double requestedQuantity,
+    required String unit,
+    required String destination,
+    required List<Map<String, dynamic>> allocations,
+  }) async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/v1/commercial/operations'),
+          headers: await _headers(json: true),
+          body: jsonEncode({
+            'name': name,
+            'crop': crop,
+            'requested_quantity': requestedQuantity,
+            'unit': unit,
+            'destination': destination,
+            'allocations': allocations,
+          }),
+        )
+        .timeout(const Duration(seconds: 12));
+    return (_decode(response)['operation_id'] as String);
+  }
+
+  Future<List<CommercialOperationResult>> getCommercialOperations() async {
+    final response = await _client
+        .get(
+          Uri.parse('$baseUrl/api/v1/commercial/operations'),
+          headers: await _headers(),
+        )
+        .timeout(const Duration(seconds: 8));
+    final body = _decode(response);
+    return (body['operations'] as List<dynamic>)
+        .map(
+          (operation) => CommercialOperationResult.fromJson(
+            Map<String, dynamic>.from(operation as Map),
+          ),
+        )
+        .toList();
+  }
+
   Future<TransportDriverStatus> getDriverStatus() async {
     final response = await _client
         .get(
@@ -133,6 +420,52 @@ class TransportTrackingService {
         )
         .timeout(const Duration(seconds: 8));
     return TransportDriverStatus.fromJson(_decode(response));
+  }
+
+  Future<List<TransportJob>> getMyJobs() async {
+    final response = await _client
+        .get(
+          Uri.parse('$baseUrl/api/v1/transport/drivers/me/jobs'),
+          headers: await _authHeaders(),
+        )
+        .timeout(const Duration(seconds: 8));
+    final body = _decode(response);
+    return (body['jobs'] as List<dynamic>)
+        .map(
+          (job) => TransportJob.fromJson(Map<String, dynamic>.from(job as Map)),
+        )
+        .toList();
+  }
+
+  Future<void> acceptJob(String jobId) async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/v1/transport/drivers/me/jobs/$jobId/accept'),
+          headers: await _authHeaders(),
+        )
+        .timeout(const Duration(seconds: 8));
+    _decode(response);
+  }
+
+  Future<void> declineJob(String jobId) async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/v1/transport/drivers/me/jobs/$jobId/decline'),
+          headers: await _authHeaders(),
+        )
+        .timeout(const Duration(seconds: 8));
+    _decode(response);
+  }
+
+  Future<void> updateJobStatus(String jobId, String status) async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/v1/transport/drivers/me/jobs/$jobId/status'),
+          headers: await _authHeaders(json: true),
+          body: jsonEncode({'status': status}),
+        )
+        .timeout(const Duration(seconds: 8));
+    _decode(response);
   }
 
   Future<void> updateMyLocation({
@@ -149,6 +482,25 @@ class TransportTrackingService {
       payload['longitude'] = location.longitude;
     }
     if (heading != null) payload['heading'] = heading;
+    try {
+      await _sendLocationUpdate(payload);
+      await _flushPendingLocationUpdates();
+    } on http.ClientException {
+      await OfflineQueueService.instance.enqueueLocationUpdate(
+        payload: payload,
+      );
+    } on SocketException {
+      await OfflineQueueService.instance.enqueueLocationUpdate(
+        payload: payload,
+      );
+    } on TimeoutException {
+      await OfflineQueueService.instance.enqueueLocationUpdate(
+        payload: payload,
+      );
+    }
+  }
+
+  Future<void> _sendLocationUpdate(Map<String, dynamic> payload) async {
     final response = await _client
         .put(
           Uri.parse('$baseUrl/api/v1/transport/drivers/me/location'),
@@ -157,6 +509,14 @@ class TransportTrackingService {
         )
         .timeout(const Duration(seconds: 8));
     _decode(response);
+  }
+
+  Future<void> _flushPendingLocationUpdates() async {
+    final pending = await OfflineQueueService.instance.getLocationUpdates();
+    for (final payload in pending) {
+      await _sendLocationUpdate(payload);
+      await OfflineQueueService.instance.removeLocationUpdate(payload);
+    }
   }
 
   Future<List<LiveTransportDriver>> getNearbyDrivers({

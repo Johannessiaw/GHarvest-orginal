@@ -191,6 +191,8 @@ class MarketplaceController extends ChangeNotifier {
       unit: item.unit,
       askingPrice: item.priceGhc,
       market: item.location,
+      latitude: item.latitude,
+      longitude: item.longitude,
     );
     final listingId = response['listing_id']?.toString();
     if (listingId == null || listingId.isEmpty) {

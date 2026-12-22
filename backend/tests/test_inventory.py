@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 import sys
 os.environ['GHarvest_DB'] = str(Path(__file__).parent / 'inventory_GHarvest.db')
-os.environ['OPENAI_API_KEY']=''; os.environ['GHANANLP_API_KEY']=''; os.environ['LOCAL_ASR_URL']=''; os.environ['LOCAL_TTS_URL']=''; os.environ['LOCAL_LLM_URL']=''
+os.environ['OPENAI_API_KEY']=''; os.environ['LOCAL_LLM_URL']=''
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import main
 from fastapi.testclient import TestClient

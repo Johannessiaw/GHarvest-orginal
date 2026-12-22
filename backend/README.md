@@ -13,7 +13,15 @@ LANGUAGE_ID_URL=http://127.0.0.1:8001/detect
 LANGUAGE_ID_MODEL=ghananlpcommunity/ghana-speech-id
 ```
 
-For local ASR/TTS, configure `LOCAL_ASR_URL` / `LOCAL_TTS_URL`. Keep all provider credentials server-side.
+The built-in Kasa ASR/TTS models are loaded directly from the Hugging Face
+cache when `PREFER_LOCAL_MODELS=true`; no `LOCAL_ASR_URL` or `LOCAL_TTS_URL`
+is required. `backend/.env` enables this configuration for local startup.
+External model gateways remain optional and should only be configured when
+the built-in models are not available.
+
+Model warmup runs in a background thread by default. Set
+`KASA_SPEECH_WARMUP=false` when running tests or when startup must avoid model
+downloads; the first speech request will then load the models.
 
 ## Marketplace listings
 

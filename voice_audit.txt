@@ -1,0 +1,1035 @@
+=== FILE: lib\voice_assistant.dart ===
+import 'dart:async';
+import 'dart:io';
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
+
+import 'services/ai_bridge_service.dart';
+import 'services/ghanaian_text_normalizer.dart';
+import 'voice_loop_config.dart';
+import 'voice_preferences.dart';
+
+/// VoiceAssistantBase — abstract interface consumed by [VoiceLoopController].
+///
+/// Separating the interface from the concrete [VoiceAssistant] implementation
+/// allows [VoiceLoopController] to be fully unit-tested with a fake that does
+/// not touch any platform channels (AudioPlayer, AudioRecorder).
+abstract class VoiceAssistantBase {
+  Stream<double> get amplitudeStream;
+  bool get isRecording;
+  bool get isPlaying;
+  String get selectedLanguage;
+  VoicePreferences get voicePrefs;
+
+  void Function()? onTtsComplete;
+
+  Future<void> startListening();
+  Future<VoiceReply?> stopListening({bool shouldSpeak});
+  Future<void> cancelRecording();
+  Future<void> startBargeInMonitor();
+  Future<void> stopBargeInMonitor();
+  Future<void> stop();
+  Future<void> promoteBargeInToRecording();
+  Future<void> stopPlayback({bool keepMicrophone = false});
+  Future<void> speak(String text);
+  Future<void> dispose();
+}
+
+class VoiceAssistant implements VoiceAssistantBase {
+  VoiceAssistant._() {
+    _initAudioPlayerListeners();
+  }
+
+  static final VoiceAssistant instance = VoiceAssistant._();
+
+  final AudioPlayer _audioPlayer = AudioPlayer();
+  final AudioRecorder _recorder = AudioRecorder();
+  final GHarvestAiBridge _ai = GHarvestAiBridge();
+  String _selectedLanguage = 'en-GH';
+  String? _conversationId;
+  String? _recordingPath;
+  bool _muted = false;
+  bool _recording = false;
+  bool _ttsPlaying = false;
+  bool _bargeInMonitoring = false;
+  String? _bargeInPath;
+  VoicePreferences _voicePrefs = const VoicePreferences();
+
+  // ── Callbacks for VoiceLoopController ────────────────────────────────────
+
+  /// Called when TTS playback finishes naturally (not when interrupted).
+  /// The [VoiceLoopController] sets this to drive automatic loop restart.
+  @override
+  void Function()? onTtsComplete;
+
+  // ── Public getters ────────────────────────────────────────────────────────
+
+  bool get muted => _muted;
+  @override
+  bool get isRecording => _recording;
+
+  /// True while backend audio (AudioPlayer) or device TTS is playing.
+  @override
+  bool get isPlaying => _ttsPlaying;
+
+  @override
+  String get selectedLanguage => _selectedLanguage;
+  @override
+  VoicePreferences get voicePrefs => _voicePrefs;
+  bool get supportsTwi => true;
+
+  // ── Amplitude stream ──────────────────────────────────────────────────────
+
+  /// Continuous stream of microphone amplitude in dB (negative values).
+  ///
+  /// Backed by [AudioRecorder.onAmplitudeChanged] from the `record` package.
+  /// Consumers should treat this as a best-effort stream — on some platforms
+  /// amplitude may not be available while [AudioPlayer] is active.
+  ///
+  /// The [VoiceLoopController] subscribes to this stream for silence
+  /// detection and barge-in monitoring.
+  @override
+  Stream<double> get amplitudeStream => _recorder
+      .onAmplitudeChanged(
+        const Duration(
+          milliseconds: VoiceLoopConfig.amplitudePollingIntervalMs,
+        ),
+      )
+      .map((amp) => amp.current)
+      .handleError((_) {}); // amplitude errors are non-fatal
+
+  // ── Backend TTS completion wiring ─────────────────────────────────────────
+
+  void _initAudioPlayerListeners() {
+    // Backend TTS (AudioPlayer) completion.
+    _audioPlayer.onPlayerComplete.listen((_) {
+      _ttsPlaying = false;
+      onTtsComplete?.call();
+    });
+
+    // AudioPlayer state changes — track playing state reliably.
+    _audioPlayer.onPlayerStateChanged.listen((playerState) {
+      final wasPlaying = _ttsPlaying;
+      _ttsPlaying = playerState == PlayerState.playing;
+      // If playback stopped and we were previously playing, fire completion
+      // only if it wasn't already fired by onPlayerComplete (avoid double-fire).
+      if (wasPlaying && !_ttsPlaying && playerState == PlayerState.stopped) {
+        // onPlayerComplete already handles this; no-op here.
+      }
+    });
+  }
+
+  Future<void> setLanguage(String language) async {
+    _selectedLanguage = language;
+  }
+
+  Future<String> askText(String prompt, {bool shouldSpeak = false}) async {
+    final cleaned = prompt.trim();
+    if (cleaned.isEmpty) return '';
+    String answer;
+    try {
+      final result = await _ai.chat(
+        message: cleaned,
+        language: _selectedLanguage,
+        conversationId: _conversationId,
+      );
+      answer = result.message.trim();
+      if (answer.isEmpty) {
+        throw const AiBridgeException('Kofi returned an empty response.');
+      }
+      _conversationId = result.conversationId ?? _conversationId;
+    } catch (_) {
+      answer = localAssistantAnswer(cleaned, language: _selectedLanguage);
+    }
+    if (shouldSpeak) await speak(answer);
+    return answer;
+  }
+
+  @override
+  Future<void> startListening() async {
+    if (_recording) return;
+    if (!await _recorder.hasPermission()) {
+      throw const AiBridgeException('Microphone permission was not granted.');
+    }
+    if (kIsWeb) {
+      _recordingPath = 'gharvest_voice.wav';
+    } else {
+      final dir = await getTemporaryDirectory();
+      _recordingPath = path.join(
+        dir.path,
+        'gharvest_voice_${DateTime.now().millisecondsSinceEpoch}.m4a',
+      );
+    }
+    await _recorder.start(
+      RecordConfig(
+        encoder: kIsWeb ? AudioEncoder.wav : AudioEncoder.aacLc,
+        sampleRate: 16000,
+        numChannels: 1,
+        bitRate: 64000,
+      ),
+      path: _recordingPath!,
+    );
+    _recording = true;
+  }
+
+  @override
+  Future<void> startBargeInMonitor() async {
+    if (_bargeInMonitoring || _recording) return;
+    if (!await _recorder.hasPermission()) return;
+
+    final dir = kIsWeb ? null : await getTemporaryDirectory();
+    _bargeInPath = kIsWeb
+        ? 'gharvest_bargein.wav'
+        : path.join(
+            dir!.path,
+            'gharvest_bargein_${DateTime.now().millisecondsSinceEpoch}.m4a',
+          );
+    try {
+      await _recorder.start(
+        RecordConfig(
+          encoder: kIsWeb ? AudioEncoder.wav : AudioEncoder.aacLc,
+          sampleRate: 16000,
+          numChannels: 1,
+          bitRate: 64000,
+        ),
+        path: _bargeInPath!,
+      );
+      _bargeInMonitoring = true;
+    } catch (_) {
+      _bargeInMonitoring = false;
+      _bargeInPath = null;
+    }
+  }
+
+  @override
+  Future<void> stopBargeInMonitor() async {
+    if (!_bargeInMonitoring) return;
+    _bargeInMonitoring = false;
+    try {
+      final recorded = await _recorder.stop();
+      if (!kIsWeb && recorded != null && recorded.isNotEmpty) {
+        try {
+          await File(recorded).delete();
+        } catch (_) {}
+      }
+    } catch (_) {}
+    _bargeInPath = null;
+  }
+
+  @override
+  Future<void> promoteBargeInToRecording() async {
+    if (!_bargeInMonitoring || _bargeInPath == null) {
+      throw const AiBridgeException(
+        'No active voice interruption is available.',
+      );
+    }
+    _bargeInMonitoring = false;
+    _recording = true;
+    _recordingPath = _bargeInPath;
+    _bargeInPath = null;
+    // Keep the same recorder running. This preserves the first words spoken
+    // during the interruption instead of discarding them and opening a fresh mic.
+  }
+
+  @override
+  Future<VoiceReply?> stopListening({bool shouldSpeak = false}) async {
+    if (!_recording) return null;
+    final recorded = await _recorder.stop();
+    _recording = false;
+    if (recorded == null || recorded.isEmpty) return null;
+    if (kIsWeb) {
+      final reply = await _ai.voiceFromRecordingUrl(
+        recordingUrl: recorded,
+        language: _selectedLanguage,
+        conversationId: _conversationId,
+      );
+      _conversationId = reply.conversationId ?? _conversationId;
+      if (reply.detectedLanguage != null &&
+          reply.detectedLanguage!.isNotEmpty) {
+        _selectedLanguage = reply.detectedLanguage!;
+      }
+      if (shouldSpeak) await speak(reply.reply.message);
+      return reply;
+    }
+    final file = File(recorded);
+    try {
+      if (!await file.exists() || await file.length() == 0) {
+        throw const AiBridgeException('The recording was empty.');
+      }
+      final reply = await _ai.voice(
+        audioFile: file,
+        language: _selectedLanguage,
+        conversationId: _conversationId,
+      );
+      _conversationId = reply.conversationId ?? _conversationId;
+      if (reply.detectedLanguage != null &&
+          reply.detectedLanguage!.isNotEmpty) {
+        _selectedLanguage = reply.detectedLanguage!;
+      }
+      if (shouldSpeak) await speak(reply.reply.message);
+      return reply;
+    } catch (error) {
+      if (error is AiBridgeException) rethrow;
+      throw AiBridgeException('Voice request failed: $error');
+    } finally {
+      try {
+        await file.delete();
+      } catch (_) {}
+      _recordingPath = null;
+    }
+  }
+
+  @override
+  Future<void> cancelRecording() async {
+    if (!_recording) return;
+    try {
+      await _recorder.stop();
+    } catch (_) {}
+    _recording = false;
+    final recorded = _recordingPath;
+    _recordingPath = null;
+    if (recorded != null) {
+      try {
+        await File(recorded).delete();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> setMuted(bool value) async {
+    _muted = value;
+    if (value) {
+      _ttsPlaying = false;
+      await _audioPlayer.stop();
+    }
+  }
+
+  Future<void> loadPreferences() async {
+    _voicePrefs = await VoicePreferences.load();
+    if (_voicePrefs.defaultLanguage.isNotEmpty) {
+      _selectedLanguage = _voicePrefs.defaultLanguage;
+    }
+  }
+
+  Future<void> savePreferences(VoicePreferences prefs) async {
+    _voicePrefs = prefs;
+    await prefs.save();
+    if (prefs.defaultLanguage.isNotEmpty) {
+      _selectedLanguage = prefs.defaultLanguage;
+      await setLanguage(prefs.defaultLanguage);
+    }
+  }
+
+  Future<void> toggleMute() => setMuted(!_muted);
+
+  @override
+  Future<void> speak(String text) async {
+    final rawText = text.trim();
+    if (rawText.isEmpty || _muted) return;
+
+    // Normalize text for Ghanaian TTS before sending to the backend.
+    // This handles: currency (GHS → words), numbers, units, code-switch brackets.
+    final normalizedText = GhanaianTextNormalizer.normalize(
+      rawText,
+      languageCode: _selectedLanguage,
+    );
+
+    // Mark as playing before the async call so isPlaying is immediately true.
+    _ttsPlaying = true;
+
+    // Determine if we're in code-switch mode (mixed Twi-English).
+    final isCodeSwitch =
+        _voicePrefs.mode == VoiceInteractionMode.mixed ||
+        (normalizedText.contains('[') && _selectedLanguage == 'tw');
+
+    try {
+      final audio = await _ai.tts(
+        text: normalizedText,
+        language: _selectedLanguage,
+        mixed: isCodeSwitch,
+        dialect: _selectedLanguage == 'tw' ? 'asante' : null,
+        provider: 'local',
+        speed: 1.10,
+      );
+      await _audioPlayer.stop();
+      await _audioPlayer.play(BytesSource(audio.bytes));
+      // Completion handled by _audioPlayer.onPlayerComplete listener.
+      return;
+    } catch (error) {
+      _ttsPlaying = false;
+      throw AiBridgeException('Kasa TTS failed: $error');
+    }
+  }
+
+  /// Stop ALL audio output immediately.
+  ///
+  /// Safe to call from any state — used for barge-in and cancel operations.
+  /// Does NOT fire [onTtsComplete]; callers that need to chain to listening
+  /// must handle that themselves.
+  @override
+  Future<void> stopPlayback({bool keepMicrophone = false}) async {
+    onTtsComplete = null;
+    _ttsPlaying = false;
+    if (!keepMicrophone) {
+      await stopBargeInMonitor();
+    }
+    await _audioPlayer.stop();
+  }
+
+  @override
+  Future<void> stop() async {
+    await stopPlayback();
+  }
+
+  @override
+  Future<void> dispose() async {
+    onTtsComplete = null;
+    await stopBargeInMonitor();
+    await cancelRecording();
+    await _audioPlayer.dispose();
+    _recorder.dispose();
+    _ai.dispose();
+  }
+}
+=== FILE: lib\services\ai_bridge_service.dart ===
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+class AiBridgeException implements Exception {
+  const AiBridgeException(this.message, {this.statusCode});
+  final String message;
+  final int? statusCode;
+  @override
+  String toString() => message;
+}
+
+class AiReply {
+  const AiReply({
+    required this.message,
+    this.language,
+    this.toolUsed,
+    this.dataQuality,
+    this.conversationId,
+  });
+  final String message;
+  final String? conversationId;
+  final String? language;
+  final String? toolUsed;
+  final String? dataQuality;
+
+  factory AiReply.fromJson(Map<String, dynamic> json) => AiReply(
+    message: json['message']?.toString() ?? '',
+    language: json['language']?.toString(),
+    toolUsed: json['tool_used']?.toString(),
+    dataQuality: json['data_quality']?.toString(),
+    conversationId: json['conversation_id']?.toString(),
+  );
+}
+
+class VoiceReply {
+  const VoiceReply({
+    required this.transcript,
+    required this.reply,
+    this.conversationId,
+    this.detectedLanguage,
+  });
+  final String transcript;
+  final AiReply reply;
+  final String? conversationId;
+  final String? detectedLanguage;
+}
+
+class TtsAudio {
+  const TtsAudio({
+    required this.bytes,
+    required this.provider,
+    this.dialect,
+    this.voice,
+  });
+
+  final Uint8List bytes;
+  final String provider;
+  final String? dialect;
+  final String? voice;
+}
+
+const _aiBackendUrlFromBuild = String.fromEnvironment(
+  'GHarvest_AI_BACKEND_URL',
+);
+const _documentedAiBackendUrlFromBuild = String.fromEnvironment(
+  'GHARVEST_AI_BACKEND_URL',
+);
+const _gHarvestBackendUrlFromBuild = String.fromEnvironment(
+  'GHarvest_BACKEND_URL',
+);
+const _legacyBackendUrlFromBuild = String.fromEnvironment(
+  'GHarvest_BACKEND_URL',
+);
+
+String resolveConfiguredBaseUrl({
+  String aiBackend = _aiBackendUrlFromBuild,
+  String documentedAiBackend = _documentedAiBackendUrlFromBuild,
+  String legacyBackend = _legacyBackendUrlFromBuild,
+  String gHarvestBackend = _gHarvestBackendUrlFromBuild,
+}) {
+  final configured =
+      (documentedAiBackend.isNotEmpty
+              ? documentedAiBackend
+              : aiBackend.isNotEmpty
+              ? aiBackend
+              : legacyBackend.isNotEmpty
+              ? legacyBackend
+              : gHarvestBackend)
+          .trim();
+  if (configured.isEmpty) return '';
+  return configured.replaceFirst(RegExp(r'/+$'), '');
+}
+
+class GHarvestAiBridge {
+  GHarvestAiBridge({http.Client? client}) : _client = client ?? http.Client();
+
+  final http.Client _client;
+  String? _clientId;
+  Future<String>? _clientIdFuture;
+
+  static const _clientIdKey = 'gharvest_ai_client_id';
+
+  String get baseUrl {
+    final configured = resolveConfiguredBaseUrl();
+    if (configured.isNotEmpty) return configured;
+    if (kIsWeb) return 'http://127.0.0.1:8000';
+    return Platform.isAndroid
+        ? 'http://10.0.2.2:8000'
+        : 'http://127.0.0.1:8000';
+  }
+
+  Future<String> _getClientId() {
+    final cached = _clientId;
+    if (cached != null) return Future.value(cached);
+    return _clientIdFuture ??= () async {
+      final prefs = await SharedPreferences.getInstance();
+      var id = prefs.getString(_clientIdKey);
+      if (id == null || id.isEmpty) {
+        id = 'gh_${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+        await prefs.setString(_clientIdKey, id);
+      }
+      _clientId = id;
+      return id;
+    }();
+  }
+
+  Future<Map<String, String>> _headers({bool json = false}) async => {
+    'Accept': 'application/json',
+    if (json) 'Content-Type': 'application/json',
+    'X-Client-ID': await _getClientId(),
+  };
+
+  Future<AiReply> chat({
+    required String message,
+    required String language,
+    String? conversationId,
+    double? latitude,
+    double? longitude,
+  }) async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/v1/ai/chat'),
+          headers: await _headers(json: true),
+          body: jsonEncode({
+            'message': message,
+            'language': language,
+            'conversation_id': conversationId,
+            'latitude': latitude,
+            'longitude': longitude,
+          }),
+        )
+        .timeout(const Duration(seconds: 10));
+    return AiReply.fromJson(_decode(response));
+  }
+
+  Future<Map<String, String>> suggestListingFromPhoto(
+    Uint8List imageBytes,
+  ) async {
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/v1/produce/suggest-from-photo'),
+    );
+    request.headers.addAll({
+      'Accept': 'application/json',
+      'X-Client-ID': await _getClientId(),
+    });
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'image',
+        imageBytes,
+        filename: 'produce.jpg',
+      ),
+    );
+    final response = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 25));
+    final decoded = _decode(await http.Response.fromStream(response));
+    return {
+      'crop': decoded['crop']?.toString() ?? '',
+      'category': decoded['category']?.toString() ?? 'staples',
+      'description': decoded['description']?.toString() ?? '',
+    };
+  }
+
+  Future<Map<String, dynamic>> publishListing({
+    required String farmerName,
+    required String crop,
+    required String category,
+    required String description,
+    required double quantity,
+    required String unit,
+    required double askingPrice,
+    required String market,
+    double? latitude,
+    double? longitude,
+  }) async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/v1/produce/listings'),
+          headers: await _headers(json: true),
+          body: jsonEncode({
+            'farmer_name': farmerName,
+            'crop': crop,
+            'category': category,
+            'description': description,
+            'quantity': quantity,
+            'unit': unit,
+            'asking_price': askingPrice,
+            'market': market,
+            'latitude': latitude,
+            'longitude': longitude,
+          }),
+        )
+        .timeout(const Duration(seconds: 10));
+    return _decode(response);
+  }
+
+  Future<Map<String, dynamic>> listListings() async {
+    final response = await _client
+        .get(
+          Uri.parse('$baseUrl/api/v1/produce/listings'),
+          headers: await _headers(),
+        )
+        .timeout(const Duration(seconds: 10));
+    return _decode(response);
+  }
+
+  Future<Map<String, dynamic>> listOrders() async {
+    final response = await _client
+        .get(Uri.parse('$baseUrl/api/v1/orders'), headers: await _headers())
+        .timeout(const Duration(seconds: 10));
+    return _decode(response);
+  }
+
+  Future<VoiceReply> voice({
+    required File audioFile,
+    required String language,
+    String? conversationId,
+  }) async {
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/v1/ai/voice'),
+    );
+    request.headers.addAll({
+      'Accept': 'application/json',
+      'X-Client-ID': await _getClientId(),
+    });
+    request.fields['language'] = language;
+    if (conversationId != null) {
+      request.fields['conversation_id'] = conversationId;
+    }
+    request.files.add(
+      await http.MultipartFile.fromPath('audio', audioFile.path),
+    );
+
+    final response = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 25));
+    final decoded = _decode(await http.Response.fromStream(response));
+    final ai = decoded['ai'];
+    if (ai is! Map) {
+      throw const AiBridgeException(
+        'GHarvest returned an incomplete voice response.',
+      );
+    }
+    return VoiceReply(
+      transcript: decoded['transcript']?.toString() ?? '',
+      reply: AiReply.fromJson(Map<String, dynamic>.from(ai)),
+      conversationId: ai['conversation_id']?.toString(),
+      detectedLanguage:
+          decoded['detected_language']?.toString() ??
+          ai['language']?.toString(),
+    );
+  }
+
+  Future<VoiceReply> voiceFromRecordingUrl({
+    required String recordingUrl,
+    required String language,
+    String? conversationId,
+  }) async {
+    final recording = await http.get(Uri.parse(recordingUrl));
+    if (recording.statusCode < 200 || recording.statusCode >= 300) {
+      throw const AiBridgeException('The browser recording could not be read.');
+    }
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/api/v1/ai/voice'),
+    );
+    request.headers.addAll({
+      'Accept': 'application/json',
+      'X-Client-ID': await _getClientId(),
+    });
+    request.fields['language'] = language;
+    if (conversationId != null) {
+      request.fields['conversation_id'] = conversationId;
+    }
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'audio',
+        recording.bodyBytes,
+        filename: 'gharvest_voice.wav',
+      ),
+    );
+    final response = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 25));
+    final decoded = _decode(await http.Response.fromStream(response));
+    final ai = decoded['ai'];
+    if (ai is! Map) {
+      throw const AiBridgeException(
+        'GHarvest returned an incomplete voice response.',
+      );
+    }
+    return VoiceReply(
+      transcript: decoded['transcript']?.toString() ?? '',
+      reply: AiReply.fromJson(Map<String, dynamic>.from(ai)),
+      conversationId: ai['conversation_id']?.toString(),
+      detectedLanguage:
+          decoded['detected_language']?.toString() ??
+          ai['language']?.toString(),
+    );
+  }
+
+  Future<TtsAudio> tts({
+    required String text,
+    required String language,
+    bool mixed = false,
+    String? dialect,
+    String? provider,
+    String? voice,
+    double speed = 1.10,
+  }) async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/v1/ai/tts'),
+          headers: await _headers(json: true),
+          body: jsonEncode(
+            {
+              'text': text,
+              'language': language,
+              'mixed': mixed,
+              // dialect: allows backend to route Asante vs Akuapem Twi correctly.
+              // provider: selects the configured backend speech provider.
+              // voice: optional provider-specific voice override.
+              // Null values are omitted by the null-aware map entry syntax.
+              'dialect': dialect,
+              'provider': provider,
+              'voice': voice,
+              'speed': speed,
+            }..removeWhere((_, v) => v == null),
+          ),
+        )
+        .timeout(const Duration(seconds: 20));
+    final decoded = _decode(response);
+    final encoded = decoded['audio_base64']?.toString();
+    if (encoded == null || encoded.isEmpty) {
+      throw const AiBridgeException('Kofi returned empty speech audio.');
+    }
+    try {
+      return TtsAudio(
+        bytes: Uint8List.fromList(base64Decode(encoded)),
+        provider: decoded['provider']?.toString() ?? 'backend',
+        dialect: decoded['dialect']?.toString(),
+        voice: decoded['voice']?.toString(),
+      );
+    } catch (_) {
+      throw const AiBridgeException('Kofi returned invalid speech audio.');
+    }
+  }
+
+  Map<String, dynamic> _decode(http.Response response) {
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      var message = 'Kofi could not complete that request.';
+      try {
+        final body = jsonDecode(response.body);
+        if (body is Map<String, dynamic> && body['detail'] != null) {
+          message = body['detail'].toString();
+        }
+      } catch (_) {}
+      throw AiBridgeException(message, statusCode: response.statusCode);
+    }
+    try {
+      final body = jsonDecode(response.body);
+      if (body is! Map) {
+        throw const AiBridgeException('Kofi returned an invalid response.');
+      }
+      return Map<String, dynamic>.from(body);
+    } on AiBridgeException {
+      rethrow;
+    } catch (_) {
+      throw const AiBridgeException('Kofi returned unreadable data.');
+    }
+  }
+
+  void dispose() => _client.close();
+}
+
+String localAssistantAnswer(String rawPrompt, {String language = 'en-GH'}) {
+  final prompt = rawPrompt.trim().toLowerCase();
+  final twi = language == 'tw';
+  if (prompt.isEmpty) {
+    return twi
+        ? 'Meka wo ase. Ka asɛm a wopɛ sɛ meboa wo mu.'
+        : 'Tell me what you need help with.';
+  }
+  if (RegExp(r'\b(price|prices|market|cost|sika|boɔ|bo)\b').hasMatch(prompt)) {
+    return twi
+        ? 'Mɛboa wo ahwehwɛ gua so boɔ. Ma me nnɔbae no ne beae a wopɛ sɛ wobisa ho.'
+        : 'I can help check a market price. Tell me the crop and the market or location.';
+  }
+  if (RegExp(
+    r'\b(buyer|buyers|tɔfo|tɔfoɔ|sell|sale|bɛtɔn)\b',
+  ).hasMatch(prompt)) {
+    return twi
+        ? 'Sɛ wopɛ ɔtɔfo a, ka nnɔbae no ne dodow a wowɔ. Mɛboa wo ahwehwɛ wɔn.'
+        : 'I can help you find buyers. Tell me the crop, quantity and your location.';
+  }
+  if (RegExp(
+    r'\b(transport|truck|rider|driver|lorry|delivery|kwan)\b',
+  ).hasMatch(prompt)) {
+    return twi
+        ? 'Ma me nkwanta beae, baabi a wobɛkɔ, ne nnɔbae dodow. Mɛboa wo ahwehwɛ akwantuo ne boɔ.'
+        : 'For transport, give me the pickup, destination, produce and quantity. I will help compare the available options.';
+  }
+  if (RegExp(r'\b(weather|rain|rainfall|wiase|nsuo)\b').hasMatch(prompt)) {
+    return twi
+        ? 'Ka wo kurow anaa mfuw beae no na mɛboa wo ahwehwɛ wim tebea.'
+        : 'Tell me the farm or town and I can help check the weather.';
+  }
+  if (RegExp(
+    r'\b(disease|pest|leaf|yellow|plant|crop|yare|mmoawa)\b',
+  ).hasMatch(prompt)) {
+    return twi
+        ? 'Fa mfuw no ho nsɛm anaa ahaban no foto ma Kofi. Yɛbɛhwɛ no yie na yɛmma wo afotu a ɛbɛyɛ adwuma.'
+        : 'You can send a plant photo or describe the symptoms. I will separate likely causes from what still needs field confirmation.';
+  }
+  if (RegExp(r'\b(order|delivery|package|deɛ|shipment)\b').hasMatch(prompt)) {
+    return twi
+        ? 'Mɛboa wo ahwɛ wo nhyehyɛe. Ma me order no nɔma sɛ wowɔ bi.'
+        : 'I can help check an order. Give me the order number or open Orders in GHarvest.';
+  }
+  return twi
+      ? 'Mete wo. Ka sɛ wopɛ sɛ meboa wo wɔ gua, tɔn, akwantuo, wim tebea, anaa nnɔbae ho.'
+      : 'I can help with farming, market prices, buyers, transport, weather, orders and plant problems. Tell me what you need, in simple words.';
+}
+=== FILE: lib\language_catalog.dart ===
+class GHarvestLanguage {
+  const GHarvestLanguage({
+    required this.code,
+    required this.name,
+    required this.nativeName,
+    required this.voiceReady,
+    this.asrWer,
+    this.dialectNote = '',
+  });
+
+  final String code;
+  final String name;
+  final String nativeName;
+
+  /// True only when a verified Ghanaian voice is wired to the runtime.
+  /// Ghanaian English and Asante Twi are voice-ready via the backend pipeline.
+  /// Device TTS does NOT count as voice-ready for Ghanaian languages.
+  final bool voiceReady;
+
+  /// Word error rate on KASA-42 or Griot Nano 1 benchmark (null = not measured).
+  /// Lower is better. Informational only — do not display to users.
+  final double? asrWer;
+
+  /// Human-readable note about dialect or pronunciation caveats.
+  final String dialectNote;
+}
+
+// Voice-ready means a verified Ghanaian voice pack is wired to the runtime.
+// Text support does not imply that the device TTS has an accurate accent.
+//
+// ASR WER figures (where available) come from KASA-42 (42-language CTC model)
+// and Griot Nano 1 (Akan/Dagbani/Ewe/GH-English/Ga), September 2026.
+// All figures are ±5pp and trained on scripture — conversational WER is higher.
+const gHarvestLanguages = <GHarvestLanguage>[
+  GHarvestLanguage(
+    code: 'en-GH',
+    name: 'Ghanaian English',
+    nativeName: 'English',
+    voiceReady:
+        true, // backend route; actual provider availability is checked at request time     // Griot Nano 1, greedy CTC
+    dialectNote:
+        'Ghanaian English prosody — distinct from US/UK. '
+        'Kasa TTS uses the configured Ghanaian speech model for Accra, Kumasi, '
+        'Takoradi and common Ghanaian proper nouns.',
+  ),
+  GHarvestLanguage(
+    code: 'tw',
+    name: 'Twi / Akan (Asante)',
+    nativeName: 'Asante Twi',
+    voiceReady:
+        true, // backend route; actual provider availability is checked at request time     // KASA-42
+    dialectNote:
+        'Asante dialect — the most widely spoken and best-supported. '
+        'Voice routing: twi-6 for pure Twi (26.8% phoneme error), '
+        'twi-1 for code-switching (59.8% phoneme error). '
+        'English words in Twi text should use [bracket] notation for '
+        'correct code-switch pronunciation. License: CC-BY-NC-4.0.',
+  ),
+  GHarvestLanguage(
+    code: 'ak',
+    name: 'Twi / Akan (Akuapem)',
+    nativeName: 'Akuapem Twi',
+    voiceReady:
+        false, // dedicated Akuapem TTS must be configured; no silent accent claim      // KASA-42 — significantly worse than Asante
+    dialectNote:
+        'Literary dialect with distinct orthography. '
+        'ASR WER is 41.6% vs Asante 29.5% — do not treat them as equivalent. '
+        'TTS falls back to Asante voice which may mispronounce Akuapem-specific forms.',
+  ),
+  GHarvestLanguage(
+    code: 'fat',
+    name: 'Fante',
+    nativeName: 'Mfantse',
+    voiceReady:
+        false, // no verified Ghanaian-accented TTS route configured by default      // KASA-42
+    dialectNote:
+        'Related Akan variety. Good ASR (25.1% WER). '
+        'Fante can be confused with Twi by the language-ID model out-of-domain.',
+  ),
+  GHarvestLanguage(
+    code: 'gaa',
+    name: 'Ga',
+    nativeName: 'Gegã',
+    voiceReady: false, // Griot Nano 1 — best in that model
+    dialectNote:
+        'Best ASR performance in Griot Nano 1 (15.8% WER). '
+        'No verified Ghanaian-accented TTS currently available.',
+  ),
+  GHarvestLanguage(
+    code: 'ee',
+    name: 'Ewe',
+    nativeName: 'Eʋegbe',
+    voiceReady: false,
+    dialectNote:
+        'Tonal language — tone marks in text affect pronunciation. '
+        'MMS TTS available but not Ghanaian-quality.',
+  ),
+  GHarvestLanguage(
+    code: 'dag',
+    name: 'Dagbani',
+    nativeName: 'Dagbanli',
+    voiceReady: false,
+  ),
+  GHarvestLanguage(
+    code: 'gur',
+    name: 'Gurene / Frafra',
+    nativeName: 'Farefari',
+    voiceReady: false, // High WER — use with caution
+    dialectNote: 'ASR quality is low (62.5% WER). Voice pack pending.',
+  ),
+  GHarvestLanguage(
+    code: 'dga',
+    name: 'Dagaare',
+    nativeName: 'Dagaare',
+    voiceReady: false,
+  ),
+  GHarvestLanguage(
+    code: 'gon',
+    name: 'Gonja',
+    nativeName: 'Nkonya',
+    voiceReady: false, // Best in KASA-42
+    dialectNote: 'Best ASR in KASA-42 (13.0% WER). No TTS beyond MMS.',
+  ),
+  GHarvestLanguage(
+    code: 'kusa',
+    name: 'Kusaal',
+    nativeName: 'Kʋsaal',
+    voiceReady: false,
+  ),
+  GHarvestLanguage(
+    code: 'mam',
+    name: 'Mampruli',
+    nativeName: 'Mampruli',
+    voiceReady: false,
+  ),
+  GHarvestLanguage(
+    code: 'kas',
+    name: 'Kasem',
+    nativeName: 'Kassem',
+    voiceReady: false,
+  ),
+  GHarvestLanguage(
+    code: 'nzi',
+    name: 'Nzema',
+    nativeName: 'Nzema',
+    voiceReady: false,
+    dialectNote: 'ASR quality is poor (55.4% WER). Voice pack pending.',
+  ),
+  GHarvestLanguage(
+    code: 'ada',
+    name: 'Dangme',
+    nativeName: 'Dangme',
+    voiceReady: false,
+  ),
+  GHarvestLanguage(
+    code: 'bni',
+    name: 'Buli',
+    nativeName: 'Buli',
+    voiceReady: false,
+  ),
+  GHarvestLanguage(
+    code: 'kon',
+    name: 'Konkomba',
+    nativeName: 'Likpakpaanl',
+    voiceReady: false,
+  ),
+  GHarvestLanguage(
+    code: 'sis',
+    name: 'Sisaala',
+    nativeName: 'Sisaali',
+    voiceReady: false,
+  ),
+  GHarvestLanguage(
+    code: 'wal',
+    name: 'Wali',
+    nativeName: 'Wali',
+    voiceReady: false,
+  ),
+  GHarvestLanguage(
+    code: 'aha',
+    name: 'Ahanta',
+    nativeName: 'A ɠanta',
+    voiceReady: false,
+    dialectNote:
+        'No ASR or TTS. Akan family — Fante is nearest available relative.',
+  ),
+];

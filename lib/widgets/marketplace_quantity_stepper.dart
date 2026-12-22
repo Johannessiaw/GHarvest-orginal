@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:gharvest/app_colors.dart';
 
 /// A compact quantity selector for adding items to the cart.
 class MarketplaceQuantityStepper extends StatelessWidget {
@@ -16,11 +15,12 @@ class MarketplaceQuantityStepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Container(
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: theme.colorScheme.outline),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Row(

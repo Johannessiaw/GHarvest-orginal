@@ -3,18 +3,32 @@ import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/data_models.dart';
 import 'package:gharvest/screens/transport/driver_tracking_screen.dart';
 import 'package:gharvest/screens/transport/transport_map_screen.dart';
+import 'package:latlong2/latlong.dart';
 
 /// Screen showing all transport types available in Ghana.
 class TransportTypeScreen extends StatelessWidget {
-  const TransportTypeScreen({super.key});
+  const TransportTypeScreen({
+    super.key,
+    this.initialOrigin,
+    this.initialDestination,
+    this.originLabel,
+    this.destinationLabel,
+  });
+
+  final LatLng? initialOrigin;
+  final LatLng? initialDestination;
+  final String? originLabel;
+  final String? destinationLabel;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('Transport in Ghana'),
-        backgroundColor: AppColors.primary,
+        backgroundColor: theme.colorScheme.primary,
+        foregroundColor: theme.colorScheme.onPrimary,
         actions: [
           IconButton(
             tooltip: 'Driver location sharing',
@@ -38,7 +52,13 @@ class TransportTypeScreen extends StatelessWidget {
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => TransportMapScreen(transportType: type),
+                  builder: (_) => TransportMapScreen(
+                    transportType: type,
+                    initialOrigin: initialOrigin,
+                    initialDestination: initialDestination,
+                    originLabel: originLabel,
+                    destinationLabel: destinationLabel,
+                  ),
                 ),
               );
             },
@@ -57,8 +77,9 @@ class _TransportTypeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Material(
-      color: AppColors.surface,
+      color: theme.colorScheme.surface,
       borderRadius: BorderRadius.circular(18),
       elevation: 1,
       child: InkWell(
@@ -92,8 +113,8 @@ class _TransportTypeCard extends StatelessWidget {
                     const SizedBox(height: 6),
                     Text(
                       type.description,
-                      style: const TextStyle(
-                        color: AppColors.muted,
+                      style: TextStyle(
+                        color: theme.colorScheme.onSurfaceVariant,
                         fontSize: 13,
                         height: 1.4,
                       ),
@@ -123,7 +144,10 @@ class _TransportTypeCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: AppColors.muted),
+              Icon(
+                Icons.chevron_right,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ],
           ),
         ),

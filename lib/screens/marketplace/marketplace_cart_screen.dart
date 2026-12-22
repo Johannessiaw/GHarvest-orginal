@@ -11,21 +11,25 @@ class MarketplaceCartScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final controller = context.watch<MarketplaceController>();
     final cart = controller.cart;
+    final theme = Theme.of(context);
 
     if (cart.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
+            Icon(
               Icons.shopping_cart_outlined,
               size: 64,
-              color: AppColors.muted,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'Your cart is empty',
-              style: TextStyle(fontSize: 18, color: AppColors.muted),
+              style: TextStyle(
+                fontSize: 18,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 14),
             FilledButton(
@@ -75,7 +79,7 @@ class MarketplaceCartScreen extends StatelessWidget {
               final ci = cart[index];
               final item = ci.item;
               return Material(
-                color: AppColors.surface,
+                color: theme.colorScheme.surface,
                 borderRadius: BorderRadius.circular(16),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -88,7 +92,9 @@ class MarketplaceCartScreen extends StatelessWidget {
                           width: 64,
                           height: 64,
                           child: item.imageUrl == null
-                              ? Container(color: AppColors.border)
+                              ? Container(
+                                  color: theme.colorScheme.outlineVariant,
+                                )
                               : Image.network(
                                   item.imageUrl!,
                                   fit: BoxFit.cover,
@@ -120,8 +126,8 @@ class MarketplaceCartScreen extends StatelessWidget {
                             const SizedBox(height: 6),
                             Text(
                               'Sub: GH₵${(item.priceGhc * ci.quantity).toStringAsFixed(2)}',
-                              style: const TextStyle(
-                                color: AppColors.muted,
+                              style: TextStyle(
+                                color: theme.colorScheme.onSurfaceVariant,
                                 fontSize: 13,
                               ),
                             ),
@@ -166,12 +172,12 @@ class MarketplaceCartScreen extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: theme.colorScheme.surface,
             borderRadius: const BorderRadius.only(
               topLeft: Radius.circular(24),
               topRight: Radius.circular(24),
             ),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: theme.colorScheme.outline),
           ),
           child: Column(
             children: [

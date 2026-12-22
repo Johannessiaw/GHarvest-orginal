@@ -43,4 +43,8 @@ The staff workspace is organized into Home, Profile, Market, Transport, and Sett
 
 ## Kofi speech models
 
-The app does not currently bundle trained ASR or custom TTS model weights. Voice recognition and Kofi's generated speech use the configured backend; device TTS is a fallback. The `training\` folder documents datasets and licensing, not a ready-to-load model. A small offline model needs a selected, properly licensed checkpoint, mobile-runtime conversion, and on-device testing before it can be included in an APK.
+The backend uses the built-in Kasa ASR and TTS models from the Hugging Face
+cache. `backend/.env` enables local-preferred speech, so the Flutter app does
+not need model weights or speech credentials. Device TTS remains a fallback
+when the backend is unavailable. The `training\` folder documents datasets
+and licensing, not a ready-to-load mobile model.
