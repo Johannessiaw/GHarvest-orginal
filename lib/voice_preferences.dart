@@ -7,7 +7,7 @@ class VoicePreferences {
     this.mode = VoiceInteractionMode.textOnly,
     this.autoSpeak = false,
     this.manualReplayEnabled = true,
-    this.defaultLanguage = 'en-GH',
+    this.defaultLanguage = 'tw',
     this.continuousMode = false,
   });
 
@@ -27,9 +27,7 @@ class VoicePreferences {
   /// True when Kofi should play its response as audio.
   /// In continuous mode this is always true — the loop depends on it.
   bool get shouldAutoSpeak =>
-      continuousMode ||
-      mode == VoiceInteractionMode.voiceFirst ||
-      autoSpeak;
+      continuousMode || mode == VoiceInteractionMode.voiceFirst || autoSpeak;
 
   VoicePreferences copyWith({
     VoiceInteractionMode? mode,
@@ -68,7 +66,7 @@ class VoicePreferences {
       mode: mode,
       autoSpeak: prefs.getBool(_autoSpeakKey) ?? false,
       manualReplayEnabled: prefs.getBool(_manualReplayKey) ?? true,
-      defaultLanguage: prefs.getString(_languageKey) ?? 'en-GH',
+      defaultLanguage: prefs.getString(_languageKey) ?? 'tw',
       continuousMode: prefs.getBool(_continuousModeKey) ?? false,
     );
   }

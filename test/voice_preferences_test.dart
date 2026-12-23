@@ -42,9 +42,9 @@ void main() {
       expect(prefs.manualReplayEnabled, isTrue);
     });
 
-    test('defaultLanguage defaults to en-GH', () {
+    test('defaultLanguage defaults to Twi', () {
       const prefs = VoicePreferences();
-      expect(prefs.defaultLanguage, 'en-GH');
+      expect(prefs.defaultLanguage, 'tw');
     });
   });
 
@@ -58,9 +58,7 @@ void main() {
     });
 
     test('true when mode is voiceFirst', () {
-      const prefs = VoicePreferences(
-        mode: VoiceInteractionMode.voiceFirst,
-      );
+      const prefs = VoicePreferences(mode: VoiceInteractionMode.voiceFirst);
       expect(prefs.shouldAutoSpeak, isTrue);
     });
 
@@ -151,24 +149,26 @@ void main() {
       expect(loaded.continuousMode, isFalse);
     });
 
-    test('existing fields still round-trip correctly alongside continuousMode',
-        () async {
-      const prefs = VoicePreferences(
-        mode: VoiceInteractionMode.voiceFirst,
-        autoSpeak: true,
-        manualReplayEnabled: false,
-        defaultLanguage: 'tw',
-        continuousMode: true,
-      );
-      await prefs.save();
+    test(
+      'existing fields still round-trip correctly alongside continuousMode',
+      () async {
+        const prefs = VoicePreferences(
+          mode: VoiceInteractionMode.voiceFirst,
+          autoSpeak: true,
+          manualReplayEnabled: false,
+          defaultLanguage: 'tw',
+          continuousMode: true,
+        );
+        await prefs.save();
 
-      final loaded = await VoicePreferences.load();
-      expect(loaded.mode, VoiceInteractionMode.voiceFirst);
-      expect(loaded.autoSpeak, isTrue);
-      expect(loaded.manualReplayEnabled, isFalse);
-      expect(loaded.defaultLanguage, 'tw');
-      expect(loaded.continuousMode, isTrue);
-    });
+        final loaded = await VoicePreferences.load();
+        expect(loaded.mode, VoiceInteractionMode.voiceFirst);
+        expect(loaded.autoSpeak, isTrue);
+        expect(loaded.manualReplayEnabled, isFalse);
+        expect(loaded.defaultLanguage, 'tw');
+        expect(loaded.continuousMode, isTrue);
+      },
+    );
 
     test('load returns defaults when no saved data exists', () async {
       // No prefs written — SharedPreferences is empty from setUp.
@@ -176,15 +176,21 @@ void main() {
       expect(loaded.continuousMode, isFalse);
       expect(loaded.autoSpeak, isFalse);
       expect(loaded.manualReplayEnabled, isTrue);
-      expect(loaded.defaultLanguage, 'en-GH');
+      expect(loaded.defaultLanguage, 'tw');
       expect(loaded.mode, VoiceInteractionMode.textOnly);
     });
 
     test('overwriting a previous save works correctly', () async {
-      const first = VoicePreferences(continuousMode: true, defaultLanguage: 'tw');
+      const first = VoicePreferences(
+        continuousMode: true,
+        defaultLanguage: 'tw',
+      );
       await first.save();
 
-      const second = VoicePreferences(continuousMode: false, defaultLanguage: 'en-GH');
+      const second = VoicePreferences(
+        continuousMode: false,
+        defaultLanguage: 'en-GH',
+      );
       await second.save();
 
       final loaded = await VoicePreferences.load();

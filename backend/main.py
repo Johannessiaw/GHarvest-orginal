@@ -36,6 +36,7 @@ except ImportError:
 
 try:
     from kasa_speech import (
+        model_status as kasa_model_status,
         synthesize_twi_wav,
         transcribe_audio_bytes,
         warmup_models,
@@ -47,6 +48,7 @@ except Exception as exc:
     synthesize_twi_wav = None  # type: ignore[assignment]
     transcribe_audio_bytes = None  # type: ignore[assignment]
     warmup_models = None  # type: ignore[assignment]
+    kasa_model_status = None  # type: ignore[assignment]
     logging.warning("Kasa speech module unavailable: %s", exc)
 
 logging.basicConfig(level=logging.INFO)
@@ -1163,9 +1165,15 @@ async def local_asr(audio: bytes, language: str, filename: str) -> Optional[dict
         try:
             text = await asyncio.to_thread(transcribe_audio_bytes, audio, filename)
             text = str(text or "").strip()
+            language_hint = normalize_language(language)
+            detected_language = (
+                guess_language_from_transcript(text, language_hint)
+                if AUTO_DETECT_LANGUAGE and language_hint == "en-GH"
+                else language_hint
+            )
             return {
                 "text": text,
-                "language": guess_language_from_transcript(text, language),
+                "language": detected_language,
             }
         except Exception as exc:
             logger.warning("Built-in Kasa ASR failed: %s", exc)
@@ -1661,6 +1669,7 @@ async def synthesize(text: str, language: str, mixed: bool = False, dialect: Opt
     # Provider-preference routing.
     if (
         synthesize_twi_wav is not None
+        and normalized == "tw"
         and provider in {None, "local", "stable-twi-tts"}
     ):
         try:
@@ -1696,8 +1705,8 @@ async def synthesize(text: str, language: str, mixed: bool = False, dialect: Opt
         params = {"language": normalized}
         if dialect:
             params["dialect"] = dialect
-        if voice:
-            params["voice"] = voice
+        if normalized == "tw" and final_voice:
+            params["voice"] = final_voice
         payload = {"text": text}
         if mixed:
             payload["mixed"] = True
@@ -1832,10 +1841,20 @@ async def root():
 
 @app.get("/health")
 async def health():
+    kasa_status = (
+        kasa_model_status()
+        if HAS_KASA_SPEECH and kasa_model_status is not None
+        else {"asr_loaded": False, "tts_loaded": False}
+    )
     return {
         "status": "ok", "service": APP_NAME, "version": APP_VERSION, "demo_mode": DEMO_MODE,
         "models": {
-            "local_preferred": PREFER_LOCAL_MODELS, "local_asr": bool(LOCAL_ASR_URL), "local_tts": bool(LOCAL_TTS_URL),
+            "local_preferred": PREFER_LOCAL_MODELS,
+            "local_asr": PREFER_LOCAL_MODELS and (bool(LOCAL_ASR_URL) or (HAS_KASA_SPEECH and transcribe_audio_bytes is not None)),
+            "local_tts": HAS_KASA_SPEECH or (PREFER_LOCAL_MODELS and bool(LOCAL_TTS_URL)),
+            "local_asr_gateway": bool(LOCAL_ASR_URL),
+            "local_tts_gateway": bool(LOCAL_TTS_URL),
+            "kasa_speech": {"available": HAS_KASA_SPEECH, **kasa_status},
             "local_llm": bool(LOCAL_LLM_URL), "local_vision": bool(LOCAL_VISION_URL), "ghananlp": bool(GHANANLP_API_KEY), "openai": bool(OPENAI_API_KEY),
             "openai_transcription": bool(OPENAI_API_KEY), "openai_tts": bool(OPENAI_API_KEY),
             "language_id": bool(LANGUAGE_ID_URL),

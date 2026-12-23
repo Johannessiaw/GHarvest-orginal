@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/data_models.dart';
-import 'package:gharvest/screens/transport/driver_tracking_screen.dart';
 import 'package:gharvest/screens/transport/transport_map_screen.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -29,17 +28,6 @@ class TransportTypeScreen extends StatelessWidget {
         title: const Text('Transport in Ghana'),
         backgroundColor: theme.colorScheme.primary,
         foregroundColor: theme.colorScheme.onPrimary,
-        actions: [
-          IconButton(
-            tooltip: 'Driver location sharing',
-            icon: const Icon(Icons.my_location),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const DriverTrackingScreen()),
-              );
-            },
-          ),
-        ],
       ),
       body: ListView.separated(
         padding: const EdgeInsets.all(20),

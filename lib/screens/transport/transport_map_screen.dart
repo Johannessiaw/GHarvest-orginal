@@ -334,9 +334,11 @@ class _TransportMapScreenState extends State<TransportMapScreen>
               children: [
                 TileLayer(
                   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.gharvest.app',
+                  userAgentPackageName: 'com.example.gharvest',
                   tileProvider: MapTileCache.instance.provider,
-                  errorTileCallback: (_, _, _) {},
+                  errorTileCallback: (_, _, error) {
+                    debugPrint('Transport map tile request failed: $error');
+                  },
                 ),
                 if (_route != null)
                   PolylineLayer(

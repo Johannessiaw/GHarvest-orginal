@@ -246,7 +246,7 @@ class _NavigationScreenState extends State<NavigationScreen> {
               ),
               children: [
                 TileLayer(
-                  urlTemplate: 'https://openstreetmap.org{z}/{x}/{y}.png',
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.gharvest.app',
                   tileProvider: MapTileCache.instance.provider,
                   errorTileCallback: (_, _, _) {},

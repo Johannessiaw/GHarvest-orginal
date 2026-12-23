@@ -164,7 +164,7 @@ class _FarmTraceMapScreenState extends State<FarmTraceMapScreen> {
               ),
               children: [
                 TileLayer(
-                  urlTemplate: 'https://openstreetmap.org{z}/{x}/{y}.png',
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.gharvest.app',
                 ),
                 if (_route != null)

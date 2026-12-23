@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/screens/transport/register_transport_screen.dart';
 import 'package:gharvest/services/location_service.dart';
+import 'package:gharvest/services/map_tile_cache.dart';
 import 'package:gharvest/services/transport_tracking_service.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -15,7 +17,10 @@ class DriverTrackingScreen extends StatefulWidget {
 }
 
 class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
+  static const _ghanaCenter = LatLng(7.9465, -1.0232);
+
   final _trackingService = TransportTrackingService.instance;
+  final MapController _mapController = MapController();
   StreamSubscription<LatLng>? _locationSubscription;
   Timer? _heartbeatTimer;
   LatLng? _lastLocation;
@@ -30,6 +35,7 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
   bool _isBusy = false;
   bool _isLoadingJobs = false;
   bool _isJobBusy = false;
+  bool _driverMapReady = false;
   String? _jobError;
 
   @override
@@ -42,6 +48,7 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
   void dispose() {
     _locationSubscription?.cancel();
     _heartbeatTimer?.cancel();
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -61,6 +68,12 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
         _isOnline = status.isOnline;
         _isLoading = false;
       });
+      final lastKnownLocation = await LocationService.instance
+          .getLastKnownLocation();
+      if (mounted && lastKnownLocation != null) {
+        setState(() => _lastLocation = lastKnownLocation);
+        if (_driverMapReady) _mapController.move(lastKnownLocation, 15);
+      }
       if (status.isOnline) await _startSharing();
       if (status.verified) await _loadJobs();
     } catch (error) {
@@ -186,6 +199,7 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
         _isOnline = true;
         _status = 'online';
       });
+      if (_driverMapReady) _mapController.move(location, 15);
       _startLocationStream();
       _heartbeatTimer = Timer.periodic(
         const Duration(seconds: 20),
@@ -206,7 +220,9 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
         .watchCurrentLocation()
         .listen(
           (location) {
-            _lastLocation = location;
+            if (!mounted) return;
+            setState(() => _lastLocation = location);
+            if (_driverMapReady) _mapController.move(location, 15);
             _sendLocation();
           },
           onError: (Object error) {
@@ -419,6 +435,10 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
+                  if (_verified) ...[
+                    _buildDriverMap(),
+                    const SizedBox(height: 16),
+                  ],
                   if (_verified) _buildJobsSection(theme),
                   const SizedBox(height: 16),
                   const _PrivacyNotice(),
@@ -444,6 +464,58 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
             ),
     );
   }
+
+  Widget _buildDriverMap() => ClipRRect(
+    borderRadius: BorderRadius.circular(20),
+    child: SizedBox(
+      height: 360,
+      child: FlutterMap(
+        mapController: _mapController,
+        options: MapOptions(
+          initialCenter: _lastLocation ?? _ghanaCenter,
+          initialZoom: _lastLocation == null ? 6 : 15,
+          minZoom: 5,
+          maxZoom: 18,
+          onMapReady: () {
+            _driverMapReady = true;
+            final location = _lastLocation;
+            if (location != null) _mapController.move(location, 15);
+          },
+        ),
+        children: [
+          TileLayer(
+            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            userAgentPackageName: 'com.example.gharvest',
+            tileProvider: MapTileCache.instance.provider,
+            errorTileCallback: (_, _, error) {
+              debugPrint('Driver map tile request failed: $error');
+            },
+          ),
+          if (_lastLocation case final location?)
+            MarkerLayer(
+              markers: [
+                Marker(
+                  point: location,
+                  width: 48,
+                  height: 48,
+                  child: const Icon(
+                    Icons.navigation,
+                    color: AppColors.primary,
+                    size: 38,
+                  ),
+                ),
+              ],
+            ),
+          RichAttributionWidget(
+            alignment: AttributionAlignment.bottomRight,
+            attributions: const [
+              TextSourceAttribution('© OpenStreetMap contributors'),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
 
   Widget _buildJobsSection(ThemeData theme) {
     final incoming = _jobs

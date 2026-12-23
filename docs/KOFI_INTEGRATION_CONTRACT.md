@@ -22,4 +22,4 @@ Kofi must not invent live market prices, buyer availability, transport availabil
 
 ## Offline behavior
 
-The actual GHarvest app remains usable for UI/offline testing. Kofi uses a small deterministic local fallback when the AI backend cannot be reached; that fallback is not presented as a live source of market facts.
+The actual GHarvest app remains usable for UI/offline testing. Text-based Kofi interactions use a small deterministic local fallback when the AI backend cannot be reached; push-to-talk voice conversations require the backend. Offline guidance is not presented as a live source of market facts.

@@ -21,11 +21,11 @@ command also works with this app:
 
 Android emulator: `http://10.0.2.2:8000`.
 
-Without the backend, Kofi falls back to deterministic offline guidance. The app never labels that fallback as live AI data.
+Without the backend, text-based Kofi guidance falls back to deterministic offline help; push-to-talk voice conversations require the backend. The app never labels offline guidance as live AI data.
 
 ## Standalone data policy
 
-The marketplace starts with an initial local catalogue and supports browsing, selling, cart checkout, and durable local order history. Checkout creates an order with **Payment pending** until a payment provider verifies Mobile Money or escrow.
+The marketplace starts with an initial local catalogue and supports browsing, selling, cart checkout, and durable local order history. In the standalone Flutter flow, choosing a payment method only records it on a local order; it does not request or charge a payment. Orders remain **Payment pending**. Real payment processing requires a connected payment integration.
 
 GPS is real when device permission/service is available. Otherwise the transport map explicitly shows that it is using the Accra fallback.
 

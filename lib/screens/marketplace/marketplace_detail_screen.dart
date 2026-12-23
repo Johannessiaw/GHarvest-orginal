@@ -291,7 +291,7 @@ class _MarketplaceDetailScreenState extends State<MarketplaceDetailScreen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  'Order placed — GH₵${txn.amountGhc.toStringAsFixed(2)}',
+                  'Order saved locally — GH₵${txn.amountGhc.toStringAsFixed(2)}. No payment was made; it remains pending.',
                 ),
               ),
             );
@@ -332,6 +332,14 @@ class _PaymentSheet extends StatelessWidget {
               'Total: GH₵${totalGhc.toStringAsFixed(2)}',
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Selecting a method records your choice only. No payment is requested or charged in this standalone flow.',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 13,
               ),
             ),
             const SizedBox(height: 20),

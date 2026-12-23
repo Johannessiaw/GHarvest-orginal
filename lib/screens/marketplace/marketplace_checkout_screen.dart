@@ -30,7 +30,7 @@ class MarketplaceCheckoutScreen extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Check quantities and fees, then choose a payment method. Your order stays pending until payment is confirmed.',
+            'Choose a payment method to record on your order. In this standalone flow, no payment is requested or charged; the order stays pending.',
             style: TextStyle(
               color: theme.colorScheme.onSurfaceVariant,
               fontSize: 15,
@@ -124,7 +124,7 @@ class MarketplaceCheckoutScreen extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Order created: ${txn.orderId} — GH₵${txn.amountGhc.toStringAsFixed(2)}. Payment remains pending until verified.',
+            'Order saved locally: ${txn.orderId} — GH₵${txn.amountGhc.toStringAsFixed(2)}. No payment was made; it remains pending.',
           ),
         ),
       );

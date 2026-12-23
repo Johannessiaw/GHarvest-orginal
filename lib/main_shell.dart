@@ -15,29 +15,19 @@ import 'package:gharvest/models/community_models.dart';
 import 'package:gharvest/models/verification_models.dart';
 import 'package:gharvest/notification_screen.dart';
 import 'package:gharvest/screens/activity/settings_screen.dart';
-import 'package:gharvest/screens/marketplace/marketplace_orders_screen.dart';
-import 'package:gharvest/screens/marketplace/marketplace_sell_screen.dart';
 import 'package:gharvest/screens/profile/verification_flow_screen.dart';
 import 'package:gharvest/screens/transport/map_explorer_screen.dart';
-import 'package:gharvest/screens/transport/seek_transportation_screen.dart';
 import 'package:gharvest/services/staff_operations_service.dart';
 import 'package:gharvest/signin_screen.dart';
 import 'package:gharvest/state/marketplace_controller.dart';
 import 'package:gharvest/state/theme_controller.dart';
 import 'package:gharvest/voice_assistant.dart';
-import 'package:gharvest/voice_assistant_screen.dart'
-    hide
-        VoiceAssistant,
-        VoiceAssistantBase,
-        VoiceLoopController,
-        VoiceLoopState;
-import 'package:gharvest/voice_loop_controller.dart';
-import 'package:gharvest/widgets/ai_navigation_panel.dart';
+import 'package:gharvest/voice_assistant_screen.dart';
 import 'package:gharvest/widgets/comment_button.dart';
 import 'package:gharvest/widgets/reaction_button.dart';
 
 // ============================================================================
-// Main Shell — top-level navigation with 5 tabs + hands-free AI Voice Navigator
+// Main Shell — top-level navigation with 5 tabs
 // ============================================================================
 
 class MainShellScreen extends StatefulWidget {
@@ -258,8 +248,6 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
 
 class _MainShellScreenState extends State<MainShellScreen> {
   int _selectedIndex = 0;
-  bool _announceScreenChanges = true;
-  late final VoiceLoopController _voiceLoop;
   late final List<Widget> _pages;
 
   static const List<String> _titles = [
@@ -289,10 +277,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
   @override
   void initState() {
     super.initState();
-    _voiceLoop = VoiceLoopController()
-      ..onNavigationCommand = _handleAiNavTarget
-      ..onSettingCommand = _handleAiSettingCommand;
-
     _pages = [
       HomeDashboardScreen(
         onNavigate: _onTabSelected,
@@ -305,76 +289,14 @@ class _MainShellScreenState extends State<MainShellScreen> {
     ];
   }
 
-  @override
-  void dispose() {
-    _voiceLoop.dispose();
-    super.dispose();
-  }
-
-  Future<void> _handleAiSettingCommand(String setting, dynamic value) async {
-    if (!mounted) return;
-    if (setting == 'theme' && value is bool) {
-      context.read().setDark(value);
-    } else if (setting == 'language' && value != null) {
-      await VoiceAssistant.instance.setLanguage(value.toString());
-    } else if (setting == 'autoSpeak' && value is bool) {
-      setState(() => _announceScreenChanges = value);
-    }
-  }
-
-  Future<void> _handleAiNavTarget(String target) async {
-    if (!mounted) return;
-    switch (target.toLowerCase().trim()) {
-      case 'home':
-        _onTabSelected(0, speakGuide: false);
-        break;
-      case 'profile':
-        _onTabSelected(1, speakGuide: false);
-        break;
-      case 'market':
-        _onTabSelected(2, speakGuide: false);
-        break;
-      case 'sell':
-        _onTabSelected(2, speakGuide: false);
-        await Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const MarketplaceSellScreen()),
-        );
-        break;
-      case 'map':
-        _onTabSelected(3, speakGuide: false);
-        break;
-      case 'transport':
-        _onTabSelected(3, speakGuide: false);
-        await Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const SeekTransportationScreen()),
-        );
-        break;
-      case 'orders':
-        _onTabSelected(2, speakGuide: false);
-        await Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const MarketplaceOrdersScreen()),
-        );
-        break;
-      case 'activity':
-      case 'settings':
-        _onTabSelected(4, speakGuide: false);
-        break;
-    }
-  }
-
-  void _onTabSelected(int index, {bool speakGuide = true}) {
+  void _onTabSelected(int index) {
     if (index == _selectedIndex) return;
     setState(() => _selectedIndex = index);
     // Automatically speak a clear audio guide when navigating tabs
-    // (skipped when triggered by an AI voice command that already speaks its own reply)
-    if (speakGuide &&
-        _announceScreenChanges &&
-        !_voiceLoop.isContinuousModeActive) {
+    if (index >= 0 && index < _screenVoiceGuidesEn.length) {
       final isTwi = VoiceAssistant.instance.selectedLanguage == 'tw';
       final guides = isTwi ? _screenVoiceGuidesTw : _screenVoiceGuidesEn;
-      if (index >= 0 && index < guides.length) {
-        unawaited(VoiceAssistant.instance.speak(guides[index]));
-      }
+      unawaited(VoiceAssistant.instance.speak(guides[index]));
     }
   }
 
@@ -382,28 +304,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
     Navigator.of(
       context,
     ).push(MaterialPageRoute(builder: (_) => const NotificationScreen()));
-  }
-
-  String _voiceStatusLabel(VoiceLoopState state, bool isTwi) {
-    switch (state) {
-      case VoiceLoopState.calibrating:
-        return isTwi ? 'Retie…' : 'Starting mic…';
-      case VoiceLoopState.listening:
-        return isTwi ? 'Kasa…' : 'Listening…';
-      case VoiceLoopState.userSpeaking:
-        return isTwi ? 'Merete wo…' : 'Hearing you…';
-      case VoiceLoopState.processingSTT:
-      case VoiceLoopState.thinking:
-        return isTwi ? 'Redwene…' : 'Thinking…';
-      case VoiceLoopState.speaking:
-        return isTwi ? 'Kofi rekasa…' : 'Kofi speaking…';
-      case VoiceLoopState.interrupted:
-        return isTwi ? 'Retie bio…' : 'Listening…';
-      case VoiceLoopState.error:
-        return isTwi ? 'San ka bio' : 'Try again';
-      case VoiceLoopState.idle:
-        return isTwi ? 'Kasa kyerɛ Kofi' : 'Talk to Kofi';
-    }
   }
 
   @override
@@ -430,60 +330,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
                 ),
               ],
             ),
-      body: Stack(
-        children: [
-          IndexedStack(index: _selectedIndex, children: _pages),
-          AINavigationPanel(
-            onNavigate: (target) => _handleAiNavTarget(target.name),
-            onControlSetting: (setting, value) =>
-                _handleAiSettingCommand(setting.name, value),
-          ),
-          // Persistent, large hands-free voice button for non-literate navigation
-          Positioned(
-            left: 16,
-            bottom: 16,
-            child: ListenableBuilder(
-              listenable: _voiceLoop,
-              builder: (context, _) {
-                final active = _voiceLoop.isContinuousModeActive;
-                final state = _voiceLoop.state;
-                final isTwi = VoiceAssistant.instance.selectedLanguage == 'tw';
-                final label = _voiceStatusLabel(state, isTwi);
-                return FloatingActionButton.extended(
-                  heroTag: 'kofi_handsfree_navigator_fab',
-                  backgroundColor: active
-                      ? Colors.red.shade600
-                      : AppColors.primary,
-                  foregroundColor: Colors.white,
-                  elevation: 6,
-                  onPressed: () async {
-                    if (active) {
-                      await _voiceLoop.stopContinuousMode();
-                    } else {
-                      await _voiceLoop.startContinuousMode();
-                    }
-                  },
-                  icon: Icon(
-                    active
-                        ? (state == VoiceLoopState.speaking
-                              ? Icons.volume_up_rounded
-                              : Icons.graphic_eq_rounded)
-                        : Icons.mic_rounded,
-                    size: 26,
-                  ),
-                  label: Text(
-                    label,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
+      body: IndexedStack(index: _selectedIndex, children: _pages),
       bottomNavigationBar: Padding(
         padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
         child: ClipRRect(

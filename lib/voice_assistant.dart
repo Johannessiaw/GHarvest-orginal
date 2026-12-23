@@ -50,7 +50,7 @@ class VoiceAssistant implements VoiceAssistantBase {
   final Map<String, Uint8List> _ttsCache = <String, Uint8List>{};
   static const int _maxCacheEntries = 40;
 
-  String _selectedLanguage = 'en-GH';
+  String _selectedLanguage = 'tw';
   String? _conversationId;
   String? _recordingPath;
   bool _muted = false;
@@ -244,7 +244,7 @@ class VoiceAssistant implements VoiceAssistantBase {
           reply.detectedLanguage!.isNotEmpty) {
         _selectedLanguage = reply.detectedLanguage!;
       }
-      if (shouldSpeak) await speak(reply.reply.message);
+      if (shouldSpeak) await speakReply(reply);
       return reply;
     }
 
@@ -263,7 +263,7 @@ class VoiceAssistant implements VoiceAssistantBase {
           reply.detectedLanguage!.isNotEmpty) {
         _selectedLanguage = reply.detectedLanguage!;
       }
-      if (shouldSpeak) await speak(reply.reply.message);
+      if (shouldSpeak) await speakReply(reply);
       return reply;
     } catch (error) {
       if (error is AiBridgeException) rethrow;
@@ -273,6 +273,15 @@ class VoiceAssistant implements VoiceAssistantBase {
         await file.delete();
       } catch (_) {}
       _recordingPath = null;
+    }
+  }
+
+  Future<void> speakReply(VoiceReply reply) async {
+    final audioBytes = reply.audioBytes;
+    if (audioBytes != null && audioBytes.isNotEmpty) {
+      await _playReplyAudio(audioBytes, reply.reply.message);
+    } else {
+      await speak(reply.reply.message);
     }
   }
 
@@ -362,6 +371,7 @@ class VoiceAssistant implements VoiceAssistantBase {
       language: language,
       mixed: isCodeSwitch,
       dialect: dialect,
+      provider: language == 'tw' ? 'stable-twi-tts' : null,
       speed: 1.15,
     );
 
@@ -404,6 +414,31 @@ class VoiceAssistant implements VoiceAssistantBase {
     } finally {
       await completeSub.cancel();
       await stateSub.cancel();
+    }
+  }
+
+  Future<void> _playReplyAudio(Uint8List bytes, String replyText) async {
+    if (_muted) return;
+    final generation = ++_speakGeneration;
+    _ttsPlaying = true;
+
+    try {
+      try {
+        await _playBytesAndWait(bytes, generation);
+      } catch (error) {
+        if (!kIsWeb || _muted || generation != _speakGeneration) rethrow;
+        await _audioPlayer.stop();
+        await speak(replyText);
+        return;
+      }
+    } finally {
+      if (generation == _speakGeneration) {
+        _ttsPlaying = false;
+      }
+    }
+
+    if (generation == _speakGeneration) {
+      onTtsComplete?.call();
     }
   }
 

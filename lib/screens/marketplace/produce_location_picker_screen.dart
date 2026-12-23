@@ -116,7 +116,7 @@ class _ProduceLocationPickerScreenState
               ),
               children: [
                 TileLayer(
-                  urlTemplate: 'https://openstreetmap.org{z}/{x}/{y}.png',
+                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                   userAgentPackageName: 'com.gharvest.app',
                   errorTileCallback: (_, _, _) {},
                 ),

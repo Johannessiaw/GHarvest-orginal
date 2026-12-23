@@ -2,27 +2,13 @@
 
 ## Product behavior
 
-Kofi is designed as a voice-first agricultural agent, not a push-to-talk dictation box. A user can start speaking with the default language setting and the backend will try to identify the language from the audio/transcript, preserve the conversation context, execute safe read actions, and answer in short spoken turns.
-
-The loop supports:
-
-- fast speech onset detection;
-- adaptive silence detection;
-- continuous listen → understand → respond → listen;
-- interruption while Kofi is speaking;
-- preservation of the beginning of the user's interruption in the same audio recording;
-- automatic language switching from the detected voice language;
-- deterministic fallback guidance when external AI services are unavailable;
-- compact, speech-friendly responses without Markdown formatting;
-- Ghanaian English / Twi / code-switch-aware prompts and normalization.
+Talk to Kofi currently uses push-to-talk. The user starts a recording, speaks, and stops the recording to submit a turn. When connected, the backend can identify the language, preserve conversation context, perform supported actions, and return a short spoken response.
 
 ## Current implementation
 
-The current Flutter path is intentionally HTTP-based so it is testable and easy to deploy. It uses an active recorder during Kofi playback for best-effort barge-in. When an interruption is detected, playback stops while the same recorder is promoted into the user's active turn. This avoids discarding the words that caused the interruption.
+The Flutter screen records audio locally and submits it to `/api/v1/ai/voice` when the backend is configured. It displays the transcript and response, then plays the spoken reply. Voice turns require the backend; the text-based assistant's offline fallback is not used by this screen. The screen does not continuously listen after a reply or expose hands-free interruption controls.
 
-Ambient noise is calibrated on the first continuous turn and then retained/adapted instead of recalibrating after every Kofi response. This removes a recurring ~1 second dead zone.
-
-Speech-end silence is 650 ms, the audio-settle delay after interruption is 80 ms, and the device TTS rate is tuned above the previous slow default. Backend TTS accepts an explicit speed and includes that speed in its cache key.
+A separate continuous voice-loop controller and its tests remain in the repository, but that controller is not wired into the Talk to Kofi screen.
 
 ## Language detection and Ghanaian speech data
 
@@ -34,7 +20,7 @@ Recommended data sources are documented in `training/README.md`. The release int
 
 OpenAI's current Realtime API supports server VAD and Semantic VAD. Semantic VAD can wait longer when speech is trailing off and supports more natural turn-taking; Realtime interruption events can cancel a response while the user begins another turn. This is the architectural target for truly full-duplex, low-latency Kofi.
 
-The present release does not claim to be a WebRTC/Reatime implementation. It is a hardened HTTP voice loop with client-side barge-in preservation.
+The present release does not provide a continuous or WebRTC/Realtime voice experience. The current UI is a turn-based HTTP voice flow; full-duplex conversation remains a future upgrade.
 
 ## Commercial voice safety
 

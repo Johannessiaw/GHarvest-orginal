@@ -79,6 +79,13 @@ def _ensure_loaded() -> None:
     _ensure_tts_loaded()
 
 
+def model_status() -> dict[str, bool]:
+    return {
+        "asr_loaded": _asr_sess is not None,
+        "tts_loaded": _tts_sess is not None,
+    }
+
+
 def warmup_models() -> None:
     """Pre-load models and run a dummy forward pass so the first user turn is instant."""
     _ensure_loaded()
@@ -202,10 +209,132 @@ def _split_tts_chunks(text: str) -> list[str]:
     return parts if parts else [text.strip()]
 
 
+_TWI_ONES = (
+    "hwee",
+    "baako",
+    "mienu",
+    "miɛnsa",
+    "ɛnan",
+    "enum",
+    "nsia",
+    "nson",
+    "nwɔtwe",
+    "nkron",
+    "edu",
+    "edubaako",
+    "edumienu",
+    "edumiɛnsa",
+    "eduɛnan",
+    "edunum",
+    "edusia",
+    "eduson",
+    "eduwɔtwe",
+    "edunkron",
+)
+_TWI_TENS = (
+    "",
+    "",
+    "aduonu",
+    "aduasa",
+    "aduanan",
+    "aduonum",
+    "aduosia",
+    "aduoson",
+    "aduowɔtwe",
+    "adwɔtwe",
+)
+
+
+def _twi_number_to_words(number: int) -> str:
+    if number < 0:
+        return str(number)
+    if number < len(_TWI_ONES):
+        return _TWI_ONES[number]
+    if number < 100:
+        remainder = number % 10
+        ones = "nnum" if remainder == 5 else _TWI_ONES[remainder]
+        return (
+            _TWI_TENS[number // 10]
+            if remainder == 0
+            else f"{_TWI_TENS[number // 10]} {ones}"
+        )
+    if number < 1000:
+        hundreds = number // 100
+        remainder = number % 100
+        prefix = "ɔha" if hundreds == 1 else f"{_TWI_ONES[hundreds]} ɔha"
+        return (
+            prefix
+            if remainder == 0
+            else f"{prefix} ne {_twi_number_to_words(remainder)}"
+        )
+    if number < 10000:
+        thousands = number // 1000
+        remainder = number % 1000
+        prefix = "apem" if thousands == 1 else f"{_TWI_ONES[thousands]} apem"
+        return (
+            prefix
+            if remainder == 0
+            else f"{prefix} ne {_twi_number_to_words(remainder)}"
+        )
+    return str(number)
+
+
+def _normalize_twi_numbers(text: str) -> str:
+    def replace_number(match: re.Match[str]) -> str:
+        number = int(match.group(1))
+        if 1900 <= number <= 2099:
+            return match.group(0)
+        return _twi_number_to_words(number)
+
+    return re.sub(
+        r"(?<![\w,.])([0-9]{1,4})(?![\w,]|\.[0-9])",
+        replace_number,
+        text,
+    )
+
+
+def _normalize_twi_for_vits(text: str) -> str:
+    """Prepare Twi text and common GHarvest terms for the Kasa VITS tokenizer."""
+    normalized = (text or "").strip().lower()
+    normalized = re.sub(
+        r"(?<!\w)g[- ]?harvest(?!\w)", "ji harvest", normalized
+    )
+    normalized = re.sub(
+        r"(?<!\w)profiles?(?!\w)",
+        lambda match: "profael" + ("s" if match.group(0).endswith("s") else ""),
+        normalized,
+    )
+
+    def replace_currency(match: re.Match[str]) -> str:
+        amount = int(match.group(1).replace(",", ""))
+        if amount > 9999:
+            return match.group(0)
+        spoken_amount = _twi_number_to_words(amount)
+        fraction = match.group(2)
+        if fraction:
+            pesewas = int(fraction.ljust(2, "0"))
+            if pesewas:
+                return (
+                    f"{spoken_amount} sika ne "
+                    f"{_twi_number_to_words(pesewas)} pesewa"
+                )
+        return f"{spoken_amount} sika"
+
+    normalized = re.sub(
+        r"(?:GHS|GH¢|₵)\s*([0-9,]+)(?:\.([0-9]{1,2}))?",
+        replace_currency,
+        normalized,
+        flags=re.IGNORECASE,
+    )
+    normalized = _normalize_twi_numbers(normalized)
+    return " ".join(normalized.split())
+
+
 def synthesize_twi_wav(text: str, speed: float = 1.12) -> bytes:
-    """Synthesize Twi/Ghanaian text to WAV bytes with clean rate adjustment."""
+    """Synthesize Twi speech at the model's native 16 kHz sample rate."""
+    del speed
     _ensure_tts_loaded()
-    clean = (text or "").strip().lower()
+    clean = _normalize_twi_for_vits(text)
     if not clean:
         return b""
 
@@ -232,9 +361,6 @@ def synthesize_twi_wav(text: str, speed: float = 1.12) -> bytes:
         return b""
 
     combined = np.concatenate(waveforms)
-    clamped_speed = max(0.75, min(1.5, float(speed or 1.12)))
-    sample_rate = int(round(16000 * clamped_speed))
-
     buf = io.BytesIO()
-    sf.write(buf, combined, samplerate=sample_rate, format="WAV")
+    sf.write(buf, combined, samplerate=16000, format="WAV")
     return buf.getvalue()

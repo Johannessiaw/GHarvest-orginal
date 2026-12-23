@@ -8,7 +8,6 @@ import 'package:gharvest/splash_screen.dart';
 import 'package:gharvest/state/marketplace_controller.dart';
 import 'package:gharvest/state/theme_controller.dart';
 import 'package:gharvest/auth_service.dart';
-import 'package:gharvest/voice_loop_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,11 +24,6 @@ class MyApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => ThemeController()),
         ChangeNotifierProvider(create: (_) => MarketplaceController()),
-        // VoiceLoopController is the authoritative state machine for the
-        // continuous voice conversation system.  It is placed at the app root
-        // so that both MainShellScreen and VoiceAssistantScreen can read it
-        // via context.read / context.watch / Consumer.
-        ChangeNotifierProvider(create: (_) => VoiceLoopController()),
         ChangeNotifierProvider(create: (_) => AuthService.instance),
       ],
       child: Consumer<ThemeController>(

@@ -61,6 +61,18 @@ def test_empty_asr_result_is_reported_as_no_speech():
     asyncio.run(run_transcription())
 
 
+def test_builtin_asr_respects_language_hint_and_auto_detect_setting(monkeypatch):
+    monkeypatch.setattr(main, "transcribe_audio_bytes", lambda audio, filename: "mi")
+    monkeypatch.setattr(main, "AUTO_DETECT_LANGUAGE", True)
+
+    twi_result = asyncio.run(main.local_asr(b"audio", "tw", "audio.wav"))
+    assert twi_result["language"] == "tw"
+
+    monkeypatch.setattr(main, "AUTO_DETECT_LANGUAGE", False)
+    english_result = asyncio.run(main.local_asr(b"audio", "en-GH", "audio.wav"))
+    assert english_result["language"] == "en-GH"
+
+
 @pytest.mark.skipif(not main.HAS_KASA_SPEECH, reason='Built-in Kasa speech models are unavailable')
 def test_builtin_kasa_speech_pipeline():
     async def run_pipeline():
