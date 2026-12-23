@@ -1,33 +1,44 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/auth_service.dart';
-import 'package:gharvest/signin_screen.dart';
-import 'package:gharvest/notification_screen.dart';
 import 'package:gharvest/marketplace_screen.dart';
-import 'package:gharvest/screens/transport/map_explorer_screen.dart';
-import 'package:gharvest/screens/transport/transport_type_screen.dart';
-import 'package:gharvest/widgets/comment_button.dart';
-import 'package:gharvest/widgets/reaction_button.dart';
-import 'package:gharvest/screens/activity/settings_screen.dart';
-import 'package:gharvest/screens/profile/verification_flow_screen.dart';
 import 'package:gharvest/models/community_models.dart';
 import 'package:gharvest/models/verification_models.dart';
-import 'package:gharvest/services/weather_service.dart';
+import 'package:gharvest/notification_screen.dart';
+import 'package:gharvest/screens/activity/settings_screen.dart';
+import 'package:gharvest/screens/marketplace/marketplace_orders_screen.dart';
+import 'package:gharvest/screens/marketplace/marketplace_sell_screen.dart';
+import 'package:gharvest/screens/profile/verification_flow_screen.dart';
+import 'package:gharvest/screens/transport/map_explorer_screen.dart';
+import 'package:gharvest/screens/transport/seek_transportation_screen.dart';
 import 'package:gharvest/services/staff_operations_service.dart';
+import 'package:gharvest/signin_screen.dart';
 import 'package:gharvest/state/marketplace_controller.dart';
 import 'package:gharvest/state/theme_controller.dart';
-import 'package:gharvest/voice_assistant_screen.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:gharvest/voice_assistant.dart';
+import 'package:gharvest/voice_assistant_screen.dart'
+    hide
+        VoiceAssistant,
+        VoiceAssistantBase,
+        VoiceLoopController,
+        VoiceLoopState;
+import 'package:gharvest/voice_loop_controller.dart';
+import 'package:gharvest/widgets/ai_navigation_panel.dart';
+import 'package:gharvest/widgets/comment_button.dart';
+import 'package:gharvest/widgets/reaction_button.dart';
 
-// ═══════════════════════════════════════════════════════════════════
-//  Main Shell — top-level navigation with 5 tabs
-// ═══════════════════════════════════════════════════════════════════
+// ============================================================================
+// Main Shell — top-level navigation with 5 tabs + hands-free AI Voice Navigator
+// ============================================================================
 
 class MainShellScreen extends StatefulWidget {
   const MainShellScreen({super.key, this.isGuest = false});
@@ -172,7 +183,7 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
       body: Column(
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(
               'Messages are saved on this device only and are not delivered to this contact.',
               style: TextStyle(
@@ -247,6 +258,9 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
 
 class _MainShellScreenState extends State<MainShellScreen> {
   int _selectedIndex = 0;
+  bool _announceScreenChanges = true;
+  late final VoiceLoopController _voiceLoop;
+  late final List<Widget> _pages;
 
   static const List<String> _titles = [
     'Home',
@@ -256,15 +270,33 @@ class _MainShellScreenState extends State<MainShellScreen> {
     'Activity',
   ];
 
-  late final List<Widget> _pages;
+  static const List<String> _screenVoiceGuidesEn = [
+    'Home screen. Say market to check prices, sell to post crops, or transport to find a rider.',
+    'Profile screen. View your account and verification status.',
+    'Market screen. Say a crop name to hear prices or say sell to list your produce.',
+    'Map screen. See nearby riders and trucks.',
+    'Activity and settings screen.',
+  ];
+
+  static const List<String> _screenVoiceGuidesTw = [
+    'Fie ha. Ka sɛ gua na hwɛ boɔ, anaa ka sɛ lɔre na nya akwantuo.',
+    'Wo profile ne wo din ho nsɛm.',
+    'Gua no so. Ka nnɔbae bi din na te boɔ no.',
+    'Asase mfonyin no so. Hwɛ lɔre ne okada a ɛbɛn wo.',
+    'Nhyehyɛe ne settings.',
+  ];
 
   @override
   void initState() {
     super.initState();
+    _voiceLoop = VoiceLoopController()
+      ..onNavigationCommand = _handleAiNavTarget
+      ..onSettingCommand = _handleAiSettingCommand;
+
     _pages = [
       HomeDashboardScreen(
         onNavigate: _onTabSelected,
-        onShowNotifications: _openNotifications,
+        onShowNotifications: openNotifications,
       ),
       const ProfileScreen(),
       const MarketplaceScreen(),
@@ -273,14 +305,105 @@ class _MainShellScreenState extends State<MainShellScreen> {
     ];
   }
 
-  void _onTabSelected(int index) {
-    setState(() => _selectedIndex = index);
+  @override
+  void dispose() {
+    _voiceLoop.dispose();
+    super.dispose();
   }
 
-  void _openNotifications() {
+  Future<void> _handleAiSettingCommand(String setting, dynamic value) async {
+    if (!mounted) return;
+    if (setting == 'theme' && value is bool) {
+      context.read().setDark(value);
+    } else if (setting == 'language' && value != null) {
+      await VoiceAssistant.instance.setLanguage(value.toString());
+    } else if (setting == 'autoSpeak' && value is bool) {
+      setState(() => _announceScreenChanges = value);
+    }
+  }
+
+  Future<void> _handleAiNavTarget(String target) async {
+    if (!mounted) return;
+    switch (target.toLowerCase().trim()) {
+      case 'home':
+        _onTabSelected(0, speakGuide: false);
+        break;
+      case 'profile':
+        _onTabSelected(1, speakGuide: false);
+        break;
+      case 'market':
+        _onTabSelected(2, speakGuide: false);
+        break;
+      case 'sell':
+        _onTabSelected(2, speakGuide: false);
+        await Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const MarketplaceSellScreen()),
+        );
+        break;
+      case 'map':
+        _onTabSelected(3, speakGuide: false);
+        break;
+      case 'transport':
+        _onTabSelected(3, speakGuide: false);
+        await Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const SeekTransportationScreen()),
+        );
+        break;
+      case 'orders':
+        _onTabSelected(2, speakGuide: false);
+        await Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const MarketplaceOrdersScreen()),
+        );
+        break;
+      case 'activity':
+      case 'settings':
+        _onTabSelected(4, speakGuide: false);
+        break;
+    }
+  }
+
+  void _onTabSelected(int index, {bool speakGuide = true}) {
+    if (index == _selectedIndex) return;
+    setState(() => _selectedIndex = index);
+    // Automatically speak a clear audio guide when navigating tabs
+    // (skipped when triggered by an AI voice command that already speaks its own reply)
+    if (speakGuide &&
+        _announceScreenChanges &&
+        !_voiceLoop.isContinuousModeActive) {
+      final isTwi = VoiceAssistant.instance.selectedLanguage == 'tw';
+      final guides = isTwi ? _screenVoiceGuidesTw : _screenVoiceGuidesEn;
+      if (index >= 0 && index < guides.length) {
+        unawaited(VoiceAssistant.instance.speak(guides[index]));
+      }
+    }
+  }
+
+  void openNotifications() {
     Navigator.of(
       context,
     ).push(MaterialPageRoute(builder: (_) => const NotificationScreen()));
+  }
+
+  String _voiceStatusLabel(VoiceLoopState state, bool isTwi) {
+    switch (state) {
+      case VoiceLoopState.calibrating:
+        return isTwi ? 'Retie…' : 'Starting mic…';
+      case VoiceLoopState.listening:
+        return isTwi ? 'Kasa…' : 'Listening…';
+      case VoiceLoopState.userSpeaking:
+        return isTwi ? 'Merete wo…' : 'Hearing you…';
+      case VoiceLoopState.processingSTT:
+      case VoiceLoopState.thinking:
+        return isTwi ? 'Redwene…' : 'Thinking…';
+      case VoiceLoopState.speaking:
+        return isTwi ? 'Kofi rekasa…' : 'Kofi speaking…';
+      case VoiceLoopState.interrupted:
+        return isTwi ? 'Retie bio…' : 'Listening…';
+      case VoiceLoopState.error:
+        return isTwi ? 'San ka bio' : 'Try again';
+      case VoiceLoopState.idle:
+        return isTwi ? 'Kasa kyerɛ Kofi' : 'Talk to Kofi';
+    }
   }
 
   @override
@@ -288,7 +411,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     final isDark = context.watch<ThemeController>().isDark;
     return Scaffold(
       appBar: _selectedIndex == 0 || _selectedIndex == 2
-          ? null // Market tab has its own appbar
+          ? null
           : AppBar(
               leading: _selectedIndex == 3
                   ? IconButton(
@@ -302,12 +425,65 @@ class _MainShellScreenState extends State<MainShellScreen> {
               actions: [
                 IconButton(
                   icon: const Icon(Icons.notifications_none),
-                  onPressed: _openNotifications,
+                  onPressed: openNotifications,
                   tooltip: 'Show notifications',
                 ),
               ],
             ),
-      body: IndexedStack(index: _selectedIndex, children: _pages),
+      body: Stack(
+        children: [
+          IndexedStack(index: _selectedIndex, children: _pages),
+          AINavigationPanel(
+            onNavigate: (target) => _handleAiNavTarget(target.name),
+            onControlSetting: (setting, value) =>
+                _handleAiSettingCommand(setting.name, value),
+          ),
+          // Persistent, large hands-free voice button for non-literate navigation
+          Positioned(
+            left: 16,
+            bottom: 16,
+            child: ListenableBuilder(
+              listenable: _voiceLoop,
+              builder: (context, _) {
+                final active = _voiceLoop.isContinuousModeActive;
+                final state = _voiceLoop.state;
+                final isTwi = VoiceAssistant.instance.selectedLanguage == 'tw';
+                final label = _voiceStatusLabel(state, isTwi);
+                return FloatingActionButton.extended(
+                  heroTag: 'kofi_handsfree_navigator_fab',
+                  backgroundColor: active
+                      ? Colors.red.shade600
+                      : AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 6,
+                  onPressed: () async {
+                    if (active) {
+                      await _voiceLoop.stopContinuousMode();
+                    } else {
+                      await _voiceLoop.startContinuousMode();
+                    }
+                  },
+                  icon: Icon(
+                    active
+                        ? (state == VoiceLoopState.speaking
+                              ? Icons.volume_up_rounded
+                              : Icons.graphic_eq_rounded)
+                        : Icons.mic_rounded,
+                    size: 26,
+                  ),
+                  label: Text(
+                    label,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
       bottomNavigationBar: Padding(
         padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
         child: ClipRRect(
@@ -358,20 +534,17 @@ class _MainShellScreenState extends State<MainShellScreen> {
   }
 }
 
-// ═══════════════════════════════════════════════════════════════════
-//  HOME DASHBOARD
-// ═══════════════════════════════════════════════════════════════════
-
+// ============================================================================
+// HOME DASHBOARD
+// ============================================================================
 class HomeDashboardScreen extends StatefulWidget {
   const HomeDashboardScreen({
     super.key,
     this.onNavigate,
     this.onShowNotifications,
   });
-
   final ValueChanged<int>? onNavigate;
   final VoidCallback? onShowNotifications;
-
   @override
   State<HomeDashboardScreen> createState() => _HomeDashboardScreenState();
 }
@@ -388,17 +561,14 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 
 class _GeoHarvestHomeDesign extends StatefulWidget {
   const _GeoHarvestHomeDesign({this.onNavigate, this.onShowNotifications});
-
   final ValueChanged<int>? onNavigate;
   final VoidCallback? onShowNotifications;
-
   @override
   State<_GeoHarvestHomeDesign> createState() => _GeoHarvestHomeDesignState();
 }
 
 class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
   bool _isDark = false;
-
   Color get _background =>
       _isDark ? AppColors.darkBackground : AppColors.background;
   Color get _card => _isDark ? AppColors.darkSurface : Colors.white;
@@ -408,14 +578,12 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
   Color get _muted => _isDark ? AppColors.darkMuted : AppColors.muted;
   Color get _primary => _isDark ? AppColors.darkPrimary : AppColors.primary;
   Color get _accent => _isDark ? AppColors.darkAccent : AppColors.accent;
-
-  final List<CommunityPost> _posts = [
+  final List _posts = [
     CommunityPost(
       id: 'sample-pepper',
       author: 'Ama K.',
       text: 'My pepper harvest is almost ready!',
-      imageUrl:
-          'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=500',
+      imageUrl: 'unsplash.com',
       time: DateTime(2026, 9, 17, 9),
       reactions: {'👍': 20},
       views: 128,
@@ -424,19 +592,16 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
       id: 'sample-tomato',
       author: "Kwesi's Farm",
       text: "Check out Kwesi's tomato farm update!",
-      imageUrl:
-          'https://images.unsplash.com/photo-1551754655-cd27e38d2076?w=500',
+      imageUrl: 'unsplash.com',
       time: DateTime(2026, 9, 15),
       reactions: {'❤️': 18},
       views: 96,
     ),
   ];
-  List<StaffContentEntry> _staffTrending = const [];
-  List<StaffContentEntry> _staffOutbreaks = const [];
-
+  List _staffTrending = const [];
+  List _staffOutbreaks = const [];
   ValueChanged<int>? get onNavigate => widget.onNavigate;
   VoidCallback? get onShowNotifications => widget.onShowNotifications;
-
   @override
   void initState() {
     super.initState();
@@ -444,7 +609,7 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
     _loadStaffContent();
   }
 
-  Future<void> _loadStaffContent() async {
+  Future _loadStaffContent() async {
     final service = StaffOperationsService.instance;
     final trending = await service.loadContent(type: 'trending');
     final outbreaks = await service.loadContent(type: 'outbreak');
@@ -472,7 +637,6 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
 
   int _reactionTotal(CommunityPost post) =>
       post.reactions.values.fold(0, (sum, value) => sum + value);
-
   @override
   Widget build(BuildContext context) {
     _isDark = Theme.of(context).brightness == Brightness.dark;
@@ -483,7 +647,7 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
           children: [
             SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -518,7 +682,7 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
               ),
             ),
             Positioned(
-              bottom: 20,
+              bottom: 84,
               right: 16,
               child: FloatingActionButton(
                 heroTag: 'home_post',
@@ -598,9 +762,7 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
           onTap: () => onNavigate?.call(1),
           child: const CircleAvatar(
             radius: 18,
-            backgroundImage: NetworkImage(
-              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
-            ),
+            backgroundImage: NetworkImage('unsplash.com'),
           ),
         ),
       ],
@@ -657,7 +819,7 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
     );
   }
 
-  Future<void> _handleQuickAction(String label, int index) async {
+  Future _handleQuickAction(String label, int index) async {
     if (label == 'Weather') {
       final uri = Uri.parse(
         'https://www.google.com/search?q=${Uri.encodeComponent('weather Techiman Ghana')}',
@@ -670,7 +832,6 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
       }
       return;
     }
-
     onNavigate?.call(index);
   }
 
@@ -721,24 +882,9 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
 
   Widget _buildTrendingProduce() {
     const crops = [
-      (
-        'Tomato',
-        'GH₵ 45.00',
-        'crate',
-        'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=200',
-      ),
-      (
-        'Maize',
-        'GH₵ 220.00',
-        'bag',
-        'https://images.unsplash.com/photo-1551754655-cd27e38d2076?w=200',
-      ),
-      (
-        'Pepper',
-        'GH₵ 60.00',
-        'crate',
-        'https://images.unsplash.com/photo-1563565375-f3fdfdbefa83?w=200',
-      ),
+      ('Tomato', 'GH₵ 45.00', 'crate', 'unsplash.com'),
+      ('Maize', 'GH₵ 220.00', 'bag', 'unsplash.com'),
+      ('Pepper', 'GH₵ 60.00', 'crate', 'unsplash.com'),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -765,7 +911,7 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
                   entry.title,
                   entry.category ?? 'Trending',
                   'update',
-                  'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=200',
+                  'unsplash.com',
                   imageBytes: entry.imageBytes,
                 ),
               ),
@@ -782,19 +928,19 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
         'Tomato blight',
         'Late blight reported near Techiman.',
         '1 hour ago',
-        'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=300',
+        'unsplash.com',
       ),
       (
         'Okra leaf curl',
         'Farmers in Ashanti are reporting symptoms.',
         '2 days ago',
-        'https://images.unsplash.com/photo-1570272817931-4cf8e9480969?w=300',
+        'unsplash.com',
       ),
       (
         'Plantain sigatoka',
         'Inspect young leaves and improve drainage.',
         '5 days ago',
-        'https://images.unsplash.com/photo-1518976024611-4882fca5d246?w=300',
+        'unsplash.com',
       ),
     ];
     return Column(
@@ -826,7 +972,7 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
                         entry.title,
                         entry.description,
                         'Staff update',
-                        'https://images.unsplash.com/photo-1592924357228-91a4daadcfea?w=300',
+                        'unsplash.com',
                         imageBytes: entry.imageBytes,
                       ),
                     ),
@@ -895,7 +1041,7 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
                         ),
                       ),
                     ),
-                    Icon(
+                    const Icon(
                       Icons.warning_amber_rounded,
                       color: Colors.red,
                       size: 16,
@@ -1195,9 +1341,7 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
             icon: const Icon(Icons.open_in_new),
             color: Colors.red,
             onPressed: () async {
-              final uri = Uri.parse(
-                'https://www.youtube.com/results?search_query=GHarvest+tomato+farming',
-              );
+              final uri = Uri.parse('youtube.com');
               await launchUrl(uri, mode: LaunchMode.externalApplication);
             },
           ),
@@ -1256,8 +1400,7 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
     Uint8List? imageBytes;
     String? attachmentName;
     bool isVideo = false;
-
-    showModalBottomSheet<void>(
+    showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: _card,
@@ -1447,530 +1590,15 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
   }
 }
 
-// ── Weather card with live data + rain chance + comments ──
-
-// ignore: unused_element
-class _WeatherCard extends StatelessWidget {
-  const _WeatherCard({
-    required this.weather,
-    required this.loading,
-    required this.comments,
-    required this.onRefresh,
-  });
-
-  final WeatherSummary? weather;
-  final bool loading;
-  final List<Comment> comments;
-  final VoidCallback onRefresh;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = context.watch<ThemeController>().isDark;
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          gradient: LinearGradient(
-            colors: [
-              isDark
-                  ? AppColors.darkPrimary.withValues(alpha: 0.5)
-                  : AppColors.primary.withValues(alpha: 0.12),
-              isDark
-                  ? AppColors.darkAccent.withValues(alpha: 0.3)
-                  : AppColors.accent.withValues(alpha: 0.15),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        ),
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.cloud, color: AppColors.accent, size: 24),
-                const SizedBox(width: 8),
-                const Text(
-                  'Weather forecast',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                const Spacer(),
-                IconButton(
-                  icon: const Icon(Icons.refresh, size: 20),
-                  onPressed: onRefresh,
-                  tooltip: 'Refresh weather',
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (loading)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-              )
-            else if (weather == null)
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
-                child: Center(
-                  child: Text(
-                    'Could not load weather. Tap refresh to try again.',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              )
-            else
-              _buildWeatherContent(context, weather!),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildWeatherContent(BuildContext context, WeatherSummary w) {
-    final chance = (w.rainChanceToday * 100).round();
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Current weather summary
-        Row(
-          children: [
-            Text(w.weatherCode, style: const TextStyle(fontSize: 40)),
-            const SizedBox(width: 12),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${w.temperatureC.toStringAsFixed(1)}°C',
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Text(
-                  '${w.locationName} · ${w.description}',
-                  style: TextStyle(color: muted, fontSize: 13),
-                ),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        // Rain chance banner
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: chance >= 40
-                ? Colors.blue.withValues(alpha: 0.15)
-                : Colors.green.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                chance >= 40 ? Icons.umbrella : Icons.wb_sunny,
-                color: chance >= 40 ? Colors.blue : Colors.green,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  chance >= 40
-                      ? 'There is a $chance% chance of rain today at your current location. Carry an umbrella!'
-                      : 'Low chance of rain ($chance%) today at your current location.',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        // Hourly forecast
-        SizedBox(
-          height: 90,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: w.hourly.take(6).map((h) {
-              final rainLevel = h.precipitationProbability;
-              return Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Icon(
-                      Icons.water_drop,
-                      size: 12 + rainLevel * 10,
-                      color: Colors.blue.withValues(
-                        alpha: 0.3 + rainLevel * 0.7,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${h.temperatureC.round()}°',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _shortTime(h.time),
-                      style: TextStyle(color: muted, fontSize: 11),
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Text(
-              'Humidity ${w.humidity}% · Wind ${w.windSpeedKmh.round()} km/h',
-              style: TextStyle(color: muted, fontSize: 12),
-            ),
-            const Spacer(),
-            CommentButton(title: 'Weather comments', comments: comments),
-          ],
-        ),
-      ],
-    );
-  }
-
-  String _shortTime(String iso) {
-    // ISO e.g. "2026-08-03T09:00" → "09:00"
-    try {
-      final t = iso.split('T').last;
-      return t.substring(0, 5);
-    } catch (_) {
-      return iso;
-    }
-  }
-}
-
-// ── Crops bar chart card — gradient sliders ──
-
-// ignore: unused_element
-class _CropsBarChartCard extends StatelessWidget {
-  const _CropsBarChartCard();
-
-  static const List<Map<String, dynamic>> _crops = [
-    {'name': 'Plantain', 'value': 85},
-    {'name': 'Cassava', 'value': 72},
-    {'name': 'Tomatoes', 'value': 64},
-    {'name': 'Maize', 'value': 58},
-    {'name': 'Yam', 'value': 41},
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = context.watch<ThemeController>().isDark;
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          gradient: LinearGradient(
-            colors: isDark
-                ? [
-                    AppColors.darkSurface,
-                    AppColors.darkPrimary.withValues(alpha: 0.25),
-                  ]
-                : [
-                    AppColors.surface,
-                    AppColors.primary.withValues(alpha: 0.06),
-                  ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        ),
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.trending_up, color: AppColors.primary, size: 24),
-                SizedBox(width: 8),
-                Text(
-                  'Latest trading crops',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            ...List.generate(_crops.length, (index) {
-              final crop = _crops[index];
-              final value = crop['value'] as int;
-              final maxVal = 100;
-              final colors = [
-                [AppColors.primary, AppColors.highlight],
-                [AppColors.highlight, AppColors.accent],
-                [AppColors.accent, AppColors.primary],
-                [AppColors.primary, AppColors.accent],
-                [AppColors.highlight, AppColors.primary],
-              ][index];
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          crop['name'] as String,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                        Text(
-                          '$value%',
-                          style: TextStyle(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        height: 14,
-                        decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.10),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        alignment: Alignment.centerLeft,
-                        child: FractionallySizedBox(
-                          widthFactor: value / maxVal,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(10),
-                              gradient: LinearGradient(
-                                colors: colors,
-                                begin: Alignment.centerLeft,
-                                end: Alignment.centerRight,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-            Text(
-              'Trending in Accra and Kumasi markets',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 13,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ── Riders card (real transport photos correlated with Map tab) ──
-
-// ignore: unused_element
-class _RidersCard extends StatelessWidget {
-  const _RidersCard();
-
-  static const List<Map<String, dynamic>> _vehicles = [
-    {
-      'label': 'Aboboya',
-      'count': 2,
-      'image':
-          'https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=400&q=80',
-    },
-    {
-      'label': 'Okada',
-      'count': 3,
-      'image':
-          'https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=400&q=80',
-    },
-    {
-      'label': 'Pickup',
-      'count': 1,
-      'image':
-          'https://images.unsplash.com/photo-1583267746897-2cf415887172?auto=format&fit=crop&w=400&q=80',
-    },
-    {
-      'label': 'Tro-tro',
-      'count': 4,
-      'image':
-          'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=400&q=80',
-    },
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = context.watch<ThemeController>().isDark;
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          gradient: LinearGradient(
-            colors: isDark
-                ? [
-                    AppColors.darkSurface,
-                    AppColors.darkHighlight.withValues(alpha: 0.2),
-                  ]
-                : [
-                    AppColors.surface,
-                    AppColors.highlight.withValues(alpha: 0.06),
-                  ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        ),
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.delivery_dining, color: Colors.green, size: 24),
-                SizedBox(width: 8),
-                Text(
-                  'Available riders',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                _VehiclePhoto(
-                  label: _vehicles[0]['label'] as String,
-                  count: _vehicles[0]['count'] as int,
-                  image: _vehicles[0]['image'] as String,
-                ),
-                _VehiclePhoto(
-                  label: _vehicles[1]['label'] as String,
-                  count: _vehicles[1]['count'] as int,
-                  image: _vehicles[1]['image'] as String,
-                ),
-                _VehiclePhoto(
-                  label: _vehicles[2]['label'] as String,
-                  count: _vehicles[2]['count'] as int,
-                  image: _vehicles[2]['image'] as String,
-                ),
-                _VehiclePhoto(
-                  label: _vehicles[3]['label'] as String,
-                  count: _vehicles[3]['count'] as int,
-                  image: _vehicles[3]['image'] as String,
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Tap a vehicle to find nearby riders on the map',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 13,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _VehiclePhoto extends StatelessWidget {
-  const _VehiclePhoto({
-    required this.label,
-    required this.count,
-    required this.image,
-  });
-
-  final String label;
-  final int count;
-  final String image;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () {
-        Navigator.of(
-          context,
-        ).push(MaterialPageRoute(builder: (_) => const TransportTypeScreen()));
-      },
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.network(
-              image,
-              width: 52,
-              height: 52,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
-                width: 52,
-                height: 52,
-                color: AppColors.primary.withValues(alpha: 0.10),
-                child: const Icon(
-                  Icons.local_shipping,
-                  color: AppColors.primary,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-          ),
-          Text(
-            '$count near',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              fontSize: 10,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Post card with comments ──
-
-// ignore: unused_element
 class _PostCard extends StatelessWidget {
   const _PostCard({
     required this.post,
-    // ignore: unused_element_parameter
     this.onCommentsChanged,
-    // ignore: unused_element_parameter
     this.onReaction,
   });
-
   final CommunityPost post;
-  final ValueChanged<List<Comment>>? onCommentsChanged;
-  final ValueChanged<String>? onReaction;
-
+  final ValueChanged<List>? onCommentsChanged;
+  final ValueChanged? onReaction;
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -2073,7 +1701,7 @@ class _PostCard extends StatelessWidget {
                   ),
                 ),
                 CommentButton(
-                  title: '${post.author}\'s post',
+                  title: "${post.author}'s post",
                   comments: post.comments,
                   onCommentsChanged: onCommentsChanged,
                   compact: true,
@@ -2108,10 +1736,9 @@ class _PostCard extends StatelessWidget {
     return '${diff.inDays}d ago';
   }
 }
-
-// ═══════════════════════════════════════════════════════════════════
-//  PROFILE SCREEN — with verified red tick
-// ═══════════════════════════════════════════════════════════════════
+// ============================================================================
+// PROFILE SCREEN — with verified red tick
+// ============================================================================
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -2130,7 +1757,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final double _rating = 0;
   final int _totalOrders = 0;
 
-  // Verification state — controls the red verified tick on the profile.
   VerificationStatus _verificationStatus = VerificationStatus.notSubmitted;
 
   bool get _isVerified => _verificationStatus == VerificationStatus.verified;
@@ -2431,11 +2057,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     const green = Color(0xFF22C55E);
     const blue = Color(0xFF3B82F6);
-
     return Container(
       color: background,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 96),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -2791,7 +2416,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _signOutFromProfile() async {
-    final shouldSignOut = await showDialog<bool>(
+    final shouldSignOut = await showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Sign out?'),
@@ -2813,7 +2438,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       await AuthService.instance.signOut();
       if (!mounted) return;
       Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-        MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
+        MaterialPageRoute(builder: (_) => const SignInScreen()),
         (_) => false,
       );
     } catch (error) {
@@ -2838,7 +2463,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
     if (!mounted) return;
     Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-      MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
+      MaterialPageRoute(builder: (_) => const SignInScreen()),
       (_) => false,
     );
   }
@@ -2878,7 +2503,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     String label,
     String value,
     String key,
-    ValueChanged<String> onChanged, {
+    ValueChanged onChanged, {
     int maxLines = 1,
   }) {
     final colors = Theme.of(context).colorScheme;
@@ -2937,15 +2562,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       (
         'D',
         'Demo driver',
-        'Example contact',
-        'Demo chat - messages stay on this device',
-        '',
-        '',
-        false,
-      ),
-      (
-        'D',
-        'Demo buyer',
         'Example contact',
         'Demo chat - messages stay on this device',
         '',
@@ -3065,283 +2681,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  /*
-                        AppColors.highlight,
-                        AppColors.secondary,
-                      ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-            ),
-            child: Column(
-              children: [
-                // Avatar with verified red tick badge
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    CircleAvatar(
-                      radius: 48,
-                      backgroundImage: _profileImageFile != null
-                          ? FileImage(_profileImageFile!) as ImageProvider
-                          : const NetworkImage(
-                              'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=500&q=60',
-                            ),
-                    ),
-                    if (_isVerified)
-                      Positioned(
-                        right: -2,
-                        bottom: -2,
-                        child: Container(
-                          width: 26,
-                          height: 26,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.red,
-                            border: Border.all(color: Colors.white, width: 2),
-                          ),
-                          child: const Icon(
-                            Icons.check,
-                            color: Colors.white,
-                            size: 16,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      _name,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    if (_isVerified)
-                      const Icon(Icons.verified, color: Colors.red, size: 20),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _isVerified ? 'Verified profile' : 'Profile pending',
-                  style: const TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _residence,
-                  style: const TextStyle(color: Colors.white70, fontSize: 14),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(5, (index) {
-                    final filled = index < _rating.round();
-                    return Icon(
-                      filled ? Icons.star : Icons.star_border,
-                      color: Colors.amber,
-                      size: 20,
-                    );
-                  }),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${_rating.toStringAsFixed(1)} rating — Trusted producer',
-                  style: const TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-
-          // ── Animated stat tiles ──
-          Row(
-            children: [
-              _StatTile(
-                label: 'Orders',
-                value: '$_totalOrders',
-                icon: Icons.receipt_long,
-              ),
-              const SizedBox(width: 12),
-              _StatTile(
-                label: 'Listings',
-                value: '$_verifiedListings',
-                icon: Icons.storefront,
-              ),
-              const SizedBox(width: 12),
-              _StatTile(label: 'Rating', value: '$_rating', icon: Icons.star),
-            ],
-          ),
-          const SizedBox(height: 20),
-
-          // ── Photo buttons ──
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => _pickImage(ImageSource.camera),
-                  icon: const Icon(Icons.camera_alt),
-                  label: const Text('Take live photo'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () => _pickImage(ImageSource.gallery),
-                  icon: const Icon(Icons.upload_file),
-                  label: const Text('Upload photo'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: isDark
-                        ? AppColors.darkSurface
-                        : Colors.white,
-                    foregroundColor: AppColors.secondary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-
-          // ── Verification status ──
-          _buildVerificationCard(),
-          const SizedBox(height: 24),
-
-          // ── Account details ──
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Account details',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-              ),
-              TextButton(
-                onPressed: () => setState(() => _isEditMode = !_isEditMode),
-                child: Text(_isEditMode ? 'Save' : 'Edit'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Card(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(18.0),
-              child: Column(
-                children: [
-                  if (_isEditMode)
-                    _buildEditableField(
-                      label: 'Full name',
-                      value: _name,
-                      controllerKey: 'name',
-                      onChanged: (v) => _name = v,
-                    )
-                  else
-                    _buildInfoTile(
-                      icon: Icons.person_outline,
-                      title: 'Full name',
-                      subtitle: _name,
-                    ),
-                  const Divider(),
-                  if (_isEditMode)
-                    _buildEditableField(
-                      label: 'Phone',
-                      value: _phone,
-                      controllerKey: 'phone',
-                      onChanged: (v) => _phone = v,
-                    )
-                  else
-                    _buildInfoTile(
-                      icon: Icons.phone_android,
-                      title: 'Phone',
-                      subtitle: _phone,
-                    ),
-                  const Divider(),
-                  if (_isEditMode)
-                    _buildEditableField(
-                      label: 'Email',
-                      value: _email,
-                      controllerKey: 'email',
-                      onChanged: (v) => _email = v,
-                    )
-                  else
-                    _buildInfoTile(
-                      icon: Icons.email_outlined,
-                      title: 'Email',
-                      subtitle: _email,
-                    ),
-                  const Divider(),
-                  if (_isEditMode)
-                    _buildEditableField(
-                      label: 'Location',
-                      value: _location,
-                      controllerKey: 'location',
-                      onChanged: (v) => _location = v,
-                    )
-                  else
-                    _buildInfoTile(
-                      icon: Icons.place_outlined,
-                      title: 'Location',
-                      subtitle: _location,
-                    ),
-                  const Divider(),
-                  if (_isEditMode)
-                    _buildEditableField(
-                      label: 'Residence',
-                      value: _residence,
-                      controllerKey: 'residence',
-                      onChanged: (v) => _residence = v,
-                    )
-                  else
-                    _buildInfoTile(
-                      icon: Icons.location_on_outlined,
-                      title: 'Residence',
-                      subtitle: _residence,
-                    ),
-                  const Divider(),
-                  if (_isEditMode)
-                    _buildEditableField(
-                      label: 'Bio',
-                      value: _bio,
-                      controllerKey: 'bio',
-                      onChanged: (v) => _bio = v,
-                      maxLines: 3,
-                    )
-                  else
-                    _buildInfoTile(
-                      icon: Icons.info_outline,
-                      title: 'About',
-                      subtitle: _bio,
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-  */
-
   Widget _buildEditableField({
     required String label,
     required String value,
-    required ValueChanged<String> onChanged,
+    required ValueChanged onChanged,
     required String controllerKey,
     int maxLines = 1,
   }) {

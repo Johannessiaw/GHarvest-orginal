@@ -78,7 +78,7 @@ class LocationService {
       _permissionGranted = true;
       _permissionDenied = false;
 
-      Position? position;
+      Position position;
       try {
         position = await Geolocator.getCurrentPosition(
           locationSettings: const LocationSettings(
@@ -87,18 +87,14 @@ class LocationService {
           ),
         );
       } on TimeoutException {
-        position = await Geolocator.getLastKnownPosition();
-        position ??= await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.medium,
-            timeLimit: Duration(seconds: 10),
-          ),
-        );
-      }
-
-      if (position == null) {
-        _lastError = 'Unable to get GPS fix.';
-        return null;
+        position =
+            await Geolocator.getLastKnownPosition() ??
+            await Geolocator.getCurrentPosition(
+              locationSettings: const LocationSettings(
+                accuracy: LocationAccuracy.medium,
+                timeLimit: Duration(seconds: 10),
+              ),
+            );
       }
 
       final point = LatLng(position.latitude, position.longitude);

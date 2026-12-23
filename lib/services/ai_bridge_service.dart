@@ -36,16 +36,16 @@ class AiReply {
   final Map<String, dynamic>? settingAction;
 
   factory AiReply.fromJson(Map<String, dynamic> json) => AiReply(
-        message: json['message']?.toString() ?? '',
-        language: json['language']?.toString(),
-        toolUsed: json['tool_used']?.toString(),
-        dataQuality: json['data_quality']?.toString(),
-        conversationId: json['conversation_id']?.toString(),
-        navTarget: json['nav_target']?.toString(),
-        settingAction: json['setting_action'] is Map
-            ? Map<String, dynamic>.from(json['setting_action'] as Map)
-            : null,
-      );
+    message: json['message']?.toString() ?? '',
+    language: json['language']?.toString(),
+    toolUsed: json['tool_used']?.toString(),
+    dataQuality: json['data_quality']?.toString(),
+    conversationId: json['conversation_id']?.toString(),
+    navTarget: json['nav_target']?.toString(),
+    settingAction: json['setting_action'] is Map
+        ? Map<String, dynamic>.from(json['setting_action'] as Map)
+        : null,
+  );
 }
 
 class VoiceReply {
@@ -101,14 +101,15 @@ String resolveConfiguredBaseUrl({
   String legacyBackend = _legacyBackendUrlFromBuild,
   String gHarvestBackend = _gHarvestBackendUrlFromBuild,
 }) {
-  final configured = (documentedAiBackend.isNotEmpty
-          ? documentedAiBackend
-          : aiBackend.isNotEmpty
+  final configured =
+      (documentedAiBackend.isNotEmpty
+              ? documentedAiBackend
+              : aiBackend.isNotEmpty
               ? aiBackend
               : legacyBackend.isNotEmpty
-                  ? legacyBackend
-                  : gHarvestBackend)
-      .trim();
+              ? legacyBackend
+              : gHarvestBackend)
+          .trim();
   if (configured.isEmpty) return '';
   return configured.replaceFirst(RegExp(r'/+$'), '');
 }
@@ -147,10 +148,10 @@ class GHarvestAiBridge {
   }
 
   Future<Map<String, String>> _headers({bool json = false}) async => {
-        'Accept': 'application/json',
-        if (json) 'Content-Type': 'application/json',
-        'X-Client-ID': await _getClientId(),
-      };
+    'Accept': 'application/json',
+    if (json) 'Content-Type': 'application/json',
+    'X-Client-ID': await _getClientId(),
+  };
 
   Future<AiReply> chat({
     required String message,
@@ -267,13 +268,13 @@ class GHarvestAiBridge {
     if (rawAudio != null && rawAudio.isNotEmpty) {
       try {
         audioBytes = Uint8List.fromList(base64Decode(rawAudio));
-      } catch (_) {
-        audioBytes = null;
+      } on FormatException catch (error) {
+        throw AiBridgeException('Kofi returned invalid speech audio: $error');
       }
     }
 
-    final navTarget = decoded['nav_target']?.toString() ??
-        aiMap['nav_target']?.toString();
+    final navTarget =
+        decoded['nav_target']?.toString() ?? aiMap['nav_target']?.toString();
     final settingRaw = decoded['setting_action'] ?? aiMap['setting_action'];
     final settingAction = settingRaw is Map
         ? Map<String, dynamic>.from(settingRaw)
@@ -283,7 +284,8 @@ class GHarvestAiBridge {
       transcript: decoded['transcript']?.toString() ?? '',
       reply: AiReply.fromJson(aiMap),
       conversationId: aiMap['conversation_id']?.toString(),
-      detectedLanguage: decoded['detected_language']?.toString() ??
+      detectedLanguage:
+          decoded['detected_language']?.toString() ??
           aiMap['language']?.toString(),
       navTarget: (navTarget != null && navTarget.isNotEmpty) ? navTarget : null,
       settingAction: settingAction,
@@ -336,144 +338,155 @@ class GHarvestAiBridge {
   }) async {
     try {
       final recording = await http.get(Uri.parse(recordingUrl));
-if (recording.statusCode < 200 || recording.statusCode >= 300) {
-throw const AiBridgeException(
-'The browser recording could not be read.',
-);
+      if (recording.statusCode < 200 || recording.statusCode >= 300) {
+        throw const AiBridgeException(
+          'The browser recording could not be read.',
+        );
+      }
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('$baseUrl/api/v1/ai/voice'),
+      );
+      request.headers.addAll({
+        'Accept': 'application/json',
+        'X-Client-ID': await _getClientId(),
+      });
+      request.fields['language'] = language;
+      request.fields['include_tts'] = includeTts.toString();
+      if (conversationId != null) {
+        request.fields['conversation_id'] = conversationId;
+      }
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'audio',
+          recording.bodyBytes,
+          filename: 'gharvest_voice.wav',
+        ),
+      );
+      final response = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 25));
+      final decoded = _decode(await http.Response.fromStream(response));
+      return _parseVoiceResponse(decoded);
+    } finally {
+      if (recordingUrl.startsWith('blob:')) {
+        revokeAudioObjectUrl(recordingUrl);
+      }
+    }
+  }
+
+  Future<TtsAudio> tts({
+    required String text,
+    required String language,
+    bool mixed = false,
+    String? dialect,
+    String? provider,
+    String? voice,
+    double speed = 1.12,
+  }) async {
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/api/v1/ai/tts'),
+          headers: await _headers(json: true),
+          body: jsonEncode(
+            {
+              'text': text,
+              'language': language,
+              'mixed': mixed,
+              'dialect': dialect,
+              'provider': provider,
+              'voice': voice,
+              'speed': speed,
+            }..removeWhere((_, value) => value == null),
+          ),
+        )
+        .timeout(const Duration(seconds: 20));
+    final decoded = _decode(response);
+    final encoded = decoded['audio_base64']?.toString();
+    if (encoded == null || encoded.isEmpty) {
+      throw const AiBridgeException('Kofi returned empty speech audio.');
+    }
+    try {
+      return TtsAudio(
+        bytes: Uint8List.fromList(base64Decode(encoded)),
+        provider: decoded['provider']?.toString() ?? 'backend',
+        dialect: decoded['dialect']?.toString(),
+        voice: decoded['voice']?.toString(),
+      );
+    } on FormatException catch (error) {
+      throw AiBridgeException('Kofi returned invalid speech audio: $error');
+    }
+  }
+
+  Map<String, dynamic> _decode(http.Response response) {
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      var message = 'Kofi could not complete that request.';
+      try {
+        final body = jsonDecode(response.body);
+        if (body is Map<String, dynamic> && body['detail'] != null) {
+          message = body['detail'].toString();
+        }
+      } on FormatException {
+        // The status code still provides a useful error when the body is not JSON.
+      }
+      throw AiBridgeException(message, statusCode: response.statusCode);
+    }
+    try {
+      final body = jsonDecode(response.body);
+      if (body is! Map) {
+        throw const AiBridgeException('Kofi returned an invalid response.');
+      }
+      return Map<String, dynamic>.from(body);
+    } on AiBridgeException {
+      rethrow;
+    } on FormatException {
+      throw const AiBridgeException('Kofi returned unreadable data.');
+    }
+  }
+
+  void dispose() => _client.close();
 }
-final request = http.MultipartRequest(
-'POST',
-Uri.parse('$baseUrl/api/v1/ai/voice'),
-);
-request.headers.addAll({
-'Accept': 'application/json',
-'X-Client-ID': await _getClientId(),
-});
-request.fields['language'] = language;
-request.fields['include_tts'] = includeTts.toString();
-if (conversationId != null) {
-request.fields['conversation_id'] = conversationId;
-}
-request.files.add(
-http.MultipartFile.fromBytes(
-'audio',
-recording.bodyBytes,
-filename: 'gharvest_voice.wav',
-),
-);
-final response = await _client
-.send(request)
-.timeout(const Duration(seconds: 25));
-final decoded = _decode(await http.Response.fromStream(response));
-return _parseVoiceResponse(decoded);
-} finally {
-if (recordingUrl.startsWith('blob:')) {
-revokeAudioObjectUrl(recordingUrl);
-}
-}
-}
-Future tts({
-required String text,
-required String language,
-bool mixed = false,
-String? dialect,
-String? provider,
-String? voice,
-double speed = 1.12,
-}) async {
-final response = await _client
-.post(
-Uri.parse('$baseUrl/api/v1/ai/tts'),
-headers: await headers(json: true),
-body: jsonEncode(
-{
-'text': text,
-'language': language,
-'mixed': mixed,
-'dialect': dialect,
-'provider': provider,
-'voice': voice,
-'speed': speed,
-}..removeWhere((, v) => v == null),
-),
-)
-.timeout(const Duration(seconds: 20));
-final decoded = decode(response);
-final encoded = decoded['audio_base64']?.toString();
-if (encoded == null || encoded.isEmpty) {
-throw const AiBridgeException('Kofi returned empty speech audio.');
-}
-try {
-return TtsAudio(
-bytes: Uint8List.fromList(base64Decode(encoded)),
-provider: decoded['provider']?.toString() ?? 'backend',
-dialect: decoded['dialect']?.toString(),
-voice: decoded['voice']?.toString(),
-);
-} catch () {
-throw const AiBridgeException('Kofi returned invalid speech audio.');
-}
-}
-Map<String, dynamic> decode(http.Response response) {
-if (response.statusCode < 200 || response.statusCode >= 300) {
-var message = 'Kofi could not complete that request.';
-try {
-final body = jsonDecode(response.body);
-if (body is Map<String, dynamic> && body['detail'] != null) {
-message = body['detail'].toString();
-}
-} catch () {}
-throw AiBridgeException(message, statusCode: response.statusCode);
-}
-try {
-final body = jsonDecode(response.body);
-if (body is! Map) {
-throw const AiBridgeException('Kofi returned an invalid response.');
-}
-return Map<String, dynamic>.from(body);
-} on AiBridgeException {
-rethrow;
-} catch (_) {
-throw const AiBridgeException('Kofi returned unreadable data.');
-}
-}
-void dispose() => _client.close();
-}
+
 String localAssistantAnswer(String rawPrompt, {String language = 'en-GH'}) {
-final prompt = rawPrompt.trim().toLowerCase();
-final twi = language == 'tw';
-if (prompt.isEmpty) {
-return twi
-? 'Meka wo ase. Ka asɛm a wopɛ sɛ meboa wo mu.'
-: 'Tell me what you need help with.';
-}
-if (RegExp(r'\b(price|prices|market|cost|sika|boɔ|bo|gua)\b').hasMatch(prompt)) {
-return twi
-? 'Merebue gua no so ama woahwɛ nnɔbae boɔ.'
-: 'Opening the market so you can check crop prices.';
-}
-if (RegExp(r'\b(buyer|buyers|tɔfo|tɔfoɔ|sell|sale|bɛtɔn)\b').hasMatch(prompt)) {
-return twi
-? 'Sɛ wopɛ ɔtɔfo a, ka nnɔbae no ne dodow a wowɔ.'
-: 'Opening the market to help you sell your harvest and find buyers.';
-}
-if (RegExp(r'\b(transport|truck|rider|driver|lorry|lɔre|delivery|okada|aboboyaa)\b')
-.hasMatch(prompt)) {
-return twi
-? 'Merebue akwantuo faako ama woanya lɔre anaa okada.'
-: 'Opening transport so you can find a truck or rider.';
-}
-if (RegExp(r'\b(weather|rain|rainfall|wiase|nsuo|wim)\b').hasMatch(prompt)) {
-return twi
-? 'Hwɛ wim tebea no wɔ fie ha.'
-: 'Showing the weather forecast on your home screen.';
-}
-if (RegExp(r'\b(order|delivery|package|shipment)\b').hasMatch(prompt)) {
-return twi
-? 'Merebue wo nhyehyɛe ne orders.'
-: 'Opening your orders in GHarvest.';
-}
-return twi
-? 'Mete wo. Ka sɛ bue gua, tɔn nnɔbae, hwehwɛ lɔre, anaa kɔ fie.'
-: 'I am listening. Say open market, sell crops, find transport, or go home.';
+  final prompt = rawPrompt.trim().toLowerCase();
+  final twi = language == 'tw';
+  if (prompt.isEmpty) {
+    return twi
+        ? 'Meka wo ase. Ka asɛm a wopɛ sɛ meboa wo mu.'
+        : 'Tell me what you need help with.';
+  }
+  if (RegExp(
+    r'\b(price|prices|market|cost|sika|boɔ|bo|gua)\b',
+  ).hasMatch(prompt)) {
+    return twi
+        ? 'Merebue gua no so ama woahwɛ nnɔbae boɔ.'
+        : 'Opening the market so you can check crop prices.';
+  }
+  if (RegExp(
+    r'\b(buyer|buyers|tɔfo|tɔfoɔ|sell|sale|bɛtɔn)\b',
+  ).hasMatch(prompt)) {
+    return twi
+        ? 'Sɛ wopɛ ɔtɔfo a, ka nnɔbae no ne dodow a wowɔ.'
+        : 'Opening the market to help you sell your harvest and find buyers.';
+  }
+  if (RegExp(
+    r'\b(transport|truck|rider|driver|lorry|lɔre|delivery|okada|aboboyaa)\b',
+  ).hasMatch(prompt)) {
+    return twi
+        ? 'Merebue akwantuo faako ama woanya lɔre anaa okada.'
+        : 'Opening transport so you can find a truck or rider.';
+  }
+  if (RegExp(r'\b(weather|rain|rainfall|wiase|nsuo|wim)\b').hasMatch(prompt)) {
+    return twi
+        ? 'Hwɛ wim tebea no wɔ fie ha.'
+        : 'Showing the weather forecast on your home screen.';
+  }
+  if (RegExp(r'\b(order|delivery|package|shipment)\b').hasMatch(prompt)) {
+    return twi
+        ? 'Merebue wo nhyehyɛe ne orders.'
+        : 'Opening your orders in GHarvest.';
+  }
+  return twi
+      ? 'Mete wo. Ka sɛ bue gua, tɔn nnɔbae, hwehwɛ lɔre, anaa kɔ fie.'
+      : 'I am listening. Say open market, sell crops, find transport, or go home.';
 }

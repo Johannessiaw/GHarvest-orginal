@@ -1,13 +1,11 @@
 import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
-import '../voice_assistant.dart';
 import '../state/theme_controller.dart';
+import '../voice_assistant.dart';
 
 /// A persistent, collapsible AI navigation panel that slides in from the right.
-/// Like WhatsApp Web's sidebar - always accessible, not fullscreen.
+/// Designed with visual icons and spoken feedback for non-literate users.
 class AINavigationPanel extends StatefulWidget {
   const AINavigationPanel({
     super.key,
@@ -20,7 +18,8 @@ class AINavigationPanel extends StatefulWidget {
   final Future<void> Function(AppNavigationTarget target) onNavigate;
 
   /// Called when the AI should control a setting
-  final Future<void> Function(AppSetting setting, dynamic value) onControlSetting;
+  final Future<void> Function(AppSetting setting, dynamic value)
+  onControlSetting;
 
   /// Whether the panel starts expanded
   final bool initialExpanded;
@@ -37,14 +36,13 @@ class _AINavigationPanelState extends State<AINavigationPanel>
 
   bool _isExpanded = false;
   bool _isAnimating = false;
+  bool _autoSpeak = true;
   final TextEditingController _textController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
-
   final List<AIMessage> _messages = [];
   String _statusText = 'Ready';
   bool _isProcessing = false;
 
-  // Quick action targets for instant navigation
   static const List<QuickAction> _quickActions = [
     QuickAction(
       icon: Icons.dashboard_rounded,
@@ -53,34 +51,16 @@ class _AINavigationPanelState extends State<AINavigationPanel>
       tooltip: 'Go to Home dashboard',
     ),
     QuickAction(
-      icon: Icons.person_rounded,
-      label: 'Profile',
-      target: AppNavigationTarget.profile,
-      tooltip: 'View your profile',
-    ),
-    QuickAction(
       icon: Icons.storefront_rounded,
       label: 'Market',
       target: AppNavigationTarget.market,
       tooltip: 'Browse marketplace',
     ),
     QuickAction(
-      icon: Icons.map_rounded,
-      label: 'Map',
-      target: AppNavigationTarget.map,
-      tooltip: 'Open map view',
-    ),
-    QuickAction(
-      icon: Icons.insights_rounded,
-      label: 'Activity',
-      target: AppNavigationTarget.activity,
-      tooltip: 'View activity & settings',
-    ),
-    QuickAction(
-      icon: Icons.settings_rounded,
-      label: 'Settings',
-      target: AppNavigationTarget.settings,
-      tooltip: 'Open settings',
+      icon: Icons.sell_rounded,
+      label: 'Sell',
+      target: AppNavigationTarget.sell,
+      tooltip: 'Sell your produce',
     ),
     QuickAction(
       icon: Icons.local_shipping_rounded,
@@ -89,10 +69,28 @@ class _AINavigationPanelState extends State<AINavigationPanel>
       tooltip: 'Find transport',
     ),
     QuickAction(
+      icon: Icons.map_rounded,
+      label: 'Map',
+      target: AppNavigationTarget.map,
+      tooltip: 'Open map view',
+    ),
+    QuickAction(
       icon: Icons.receipt_long_rounded,
       label: 'Orders',
       target: AppNavigationTarget.orders,
       tooltip: 'View orders',
+    ),
+    QuickAction(
+      icon: Icons.person_rounded,
+      label: 'Profile',
+      target: AppNavigationTarget.profile,
+      tooltip: 'View your profile',
+    ),
+    QuickAction(
+      icon: Icons.settings_rounded,
+      label: 'Settings',
+      target: AppNavigationTarget.settings,
+      tooltip: 'Open settings',
     ),
   ];
 
@@ -100,43 +98,35 @@ class _AINavigationPanelState extends State<AINavigationPanel>
   void initState() {
     super.initState();
     _isExpanded = widget.initialExpanded;
-
     _animationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 250),
     );
-
-    _widthAnimation = Tween<double>(
-      begin: 72.0, // Collapsed width (just icons)
-      end: 380.0, // Expanded width
-    ).animate(CurvedAnimation(
-      parent: _animationController,
-      curve: Curves.easeOutCubic,
-    ));
-
-    _opacityAnimation = Tween<double>(
-      begin: 0.0,
-      end: 1.0,
-    ).animate(CurvedAnimation(
-      parent: _animationController,
-      curve: const Interval(0.3, 1.0, curve: Curves.easeOut),
-    ));
-
+    _widthAnimation = Tween<double>(begin: 64.0, end: 340.0).animate(
+      CurvedAnimation(parent: _animationController, curve: Curves.easeOutCubic),
+    );
+    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _animationController,
+        curve: const Interval(0.3, 1.0, curve: Curves.easeOut),
+      ),
+    );
     if (_isExpanded) {
       _animationController.value = 1.0;
     }
-
     _addWelcomeMessage();
   }
 
   void _addWelcomeMessage() {
-    _messages.add(AIMessage(
-      id: 'welcome',
-      text: 'Kofi AI Navigation — Tap a quick action or ask me anything.',
-      isUser: false,
-      timestamp: DateTime.now(),
-      type: AIMessageType.system,
-    ));
+    _messages.add(
+      AIMessage(
+        id: 'welcome',
+        text: 'Kofi AI Navigator — Tap a picture or speak to move around.',
+        isUser: false,
+        timestamp: DateTime.now(),
+        type: AIMessageType.system,
+      ),
+    );
   }
 
   @override
@@ -157,6 +147,14 @@ class _AINavigationPanelState extends State<AINavigationPanel>
       _animationController.forward().then((_) {
         if (mounted) setState(() => _isAnimating = false);
       });
+      if (_autoSpeak) {
+        final isTwi = VoiceAssistant.instance.selectedLanguage == 'tw';
+        VoiceAssistant.instance.speak(
+          isTwi
+              ? 'Kofi abue. Mia mfonyin bi anaa kasa kyerɛ me baabi a wopɛ sɛ wokɔ.'
+              : 'Kofi navigator opened. Tap an icon or tell me where you want to go.',
+        );
+      }
     } else {
       _animationController.reverse().then((_) {
         if (mounted) setState(() => _isAnimating = false);
@@ -164,177 +162,211 @@ class _AINavigationPanelState extends State<AINavigationPanel>
     }
   }
 
-  Future<void> _sendMessage(String text) async {
+  AppNavigationTarget? _parseNavTarget(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    switch (raw.toLowerCase().trim()) {
+      case 'home':
+        return AppNavigationTarget.home;
+      case 'profile':
+        return AppNavigationTarget.profile;
+      case 'market':
+        return AppNavigationTarget.market;
+      case 'sell':
+        return AppNavigationTarget.sell;
+      case 'map':
+        return AppNavigationTarget.map;
+      case 'activity':
+        return AppNavigationTarget.activity;
+      case 'settings':
+        return AppNavigationTarget.settings;
+      case 'transport':
+        return AppNavigationTarget.transport;
+      case 'orders':
+        return AppNavigationTarget.orders;
+      default:
+        return null;
+    }
+  }
+
+  Future<void> _applyBackendSetting(Map<String, dynamic>? action) async {
+    if (action == null) return;
+    final key = action['setting']?.toString();
+    final value = action['value'];
+    if (key == 'theme' && value is bool) {
+      await widget.onControlSetting(AppSetting.theme, value);
+    } else if (key == 'language' && value != null) {
+      final lang = value.toString();
+      await VoiceAssistant.instance.setLanguage(lang);
+      await widget.onControlSetting(AppSetting.language, lang);
+    }
+  }
+
+  Future<void> _sendMessage(String text, {bool alreadySpoken = false}) async {
     final cleaned = text.trim();
     if (cleaned.isEmpty || _isProcessing) return;
 
     setState(() {
       _isProcessing = true;
       _statusText = 'Processing…';
-      _messages.add(AIMessage(
-        id: 'user_${DateTime.now().millisecondsSinceEpoch}',
-        text: cleaned,
-        isUser: true,
-        timestamp: DateTime.now(),
-      ));
+      _messages.add(
+        AIMessage(
+          id: 'user_${DateTime.now().millisecondsSinceEpoch}',
+          text: cleaned,
+          isUser: true,
+          timestamp: DateTime.now(),
+        ),
+      );
     });
-
     _scrollToBottom();
 
     try {
-      // First, try to parse as a navigation/control command for instant execution
+      // 1. Check instant local navigation/setting commands first
       final commandResult = await _tryExecuteCommand(cleaned);
-
       if (commandResult != null) {
-        // Command executed successfully
+        if (!mounted) return;
         setState(() {
-          _messages.add(AIMessage(
-            id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
-            text: commandResult,
-            isUser: false,
-            timestamp: DateTime.now(),
-            type: AIMessageType.success,
-          ));
+          _messages.add(
+            AIMessage(
+              id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
+              text: commandResult,
+              isUser: false,
+              timestamp: DateTime.now(),
+              type: AIMessageType.success,
+            ),
+          );
           _isProcessing = false;
           _statusText = 'Ready';
         });
         _scrollToBottom();
+        if (_autoSpeak && !alreadySpoken) {
+          unawaited(VoiceAssistant.instance.speak(commandResult));
+        }
         return;
       }
 
-      // Fall back to AI for complex queries
+      // 2. Ask backend AI with full navigation + database lookup support
       setState(() => _statusText = 'Kofi is thinking…');
-      final assistant = VoiceAssistant.instance;
-      final response = await assistant.askText(
+      final reply = await VoiceAssistant.instance.askTextWithNavigation(
         cleaned,
         shouldSpeak: false,
       );
 
+      await _applyBackendSetting(reply.settingAction);
+      final target = _parseNavTarget(reply.navTarget);
+      if (target != null) {
+        await widget.onNavigate(target);
+      }
+
+      final responseText = reply.message.trim().isEmpty
+          ? 'I could not process that. Try tapping an icon or speaking again.'
+          : reply.message;
+
       if (!mounted) return;
       setState(() {
-        _messages.add(AIMessage(
-          id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
-          text: response.isEmpty ? 'I couldn\'t process that. Try a quick action or rephrase.' : response,
-          isUser: false,
-          timestamp: DateTime.now(),
-          type: AIMessageType.ai,
-        ));
+        _messages.add(
+          AIMessage(
+            id: 'ai_${DateTime.now().millisecondsSinceEpoch}',
+            text: responseText,
+            isUser: false,
+            timestamp: DateTime.now(),
+            type: target != null ? AIMessageType.success : AIMessageType.ai,
+          ),
+        );
         _isProcessing = false;
         _statusText = 'Ready';
       });
+      _scrollToBottom();
+
+      if (_autoSpeak && !alreadySpoken) {
+        unawaited(VoiceAssistant.instance.speak(responseText));
+      }
     } catch (e) {
       if (!mounted) return;
+      final errMsg = 'Error: ${e.toString()}';
       setState(() {
-        _messages.add(AIMessage(
-          id: 'ai_error_${DateTime.now().millisecondsSinceEpoch}',
-          text: 'Error: ${e.toString()}',
-          isUser: false,
-          timestamp: DateTime.now(),
-          type: AIMessageType.error,
-        ));
+        _messages.add(
+          AIMessage(
+            id: 'ai_error_${DateTime.now().millisecondsSinceEpoch}',
+            text: errMsg,
+            isUser: false,
+            timestamp: DateTime.now(),
+            type: AIMessageType.error,
+          ),
+        );
         _isProcessing = false;
         _statusText = 'Error';
       });
+      _scrollToBottom();
     }
-    _scrollToBottom();
   }
 
-  /// Try to execute a command instantly for navigation/settings control.
-  /// Returns the response message if handled, null if should fall back to AI.
   Future<String?> _tryExecuteCommand(String input) async {
     final lower = input.toLowerCase().trim();
+    final isTwi = VoiceAssistant.instance.selectedLanguage == 'tw';
 
-    // Navigation commands - instant execution
+    // Direct navigation commands (English + Twi)
     for (final action in _quickActions) {
       final keywords = _getNavigationKeywords(action.target);
-      if (keywords.any((k) => lower.contains(k))) {
+      if (keywords.any(
+        (k) => lower == k || lower == 'go to $k' || lower == 'open $k',
+      )) {
         await widget.onNavigate(action.target);
-        return 'Navigated to ${action.label}.';
+        return isTwi ? 'Merebue ${action.label}.' : 'Opening ${action.label}.';
       }
     }
 
     // Settings control commands
-    if (lower.contains('theme') || lower.contains('dark mode') || lower.contains('light mode')) {
-      final isDark = lower.contains('dark') || lower.contains('night');
-      await widget.onControlSetting(AppSetting.theme, isDark);
-      return 'Switched to ${isDark ? 'dark' : 'light'} mode.';
+    if (lower.contains('dark mode') || lower.contains('night mode')) {
+      await widget.onControlSetting(AppSetting.theme, true);
+      return isTwi ? 'Mayɛ screen no tuntum.' : 'Switched to dark mode.';
     }
-
-    if (lower.contains('language') || lower.contains('twi') || lower.contains('english')) {
-      String? lang;
-      if (lower.contains('twi')) {
-        lang = 'tw';
-      } else if (lower.contains('english') || lower.contains('ghana')) {
-        lang = 'en-GH';
-      }
-      if (lang != null) {
-        await VoiceAssistant.instance.setLanguage(lang);
-        await widget.onControlSetting(AppSetting.language, lang);
-        return 'Language set to ${lang == 'tw' ? 'Twi' : 'English (Ghana)'}.';
-      }
+    if (lower.contains('light mode') || lower.contains('day mode')) {
+      await widget.onControlSetting(AppSetting.theme, false);
+      return isTwi ? 'Mayɛ screen no hann.' : 'Switched to light mode.';
     }
-
-    if (lower.contains('voice') && (lower.contains('on') || lower.contains('off') || lower.contains('enable') || lower.contains('disable'))) {
-      final enable = lower.contains('on') || lower.contains('enable');
-      await widget.onControlSetting(AppSetting.voiceEnabled, enable);
-      return 'Voice ${enable ? 'enabled' : 'disabled'}.';
+    if (lower.contains('speak twi') ||
+        lower.contains('switch to twi') ||
+        lower.contains('ka twi')) {
+      await VoiceAssistant.instance.setLanguage('tw');
+      await widget.onControlSetting(AppSetting.language, 'tw');
+      return 'Yoo, mɛka Twi ne wo.';
     }
-
-    if (lower.contains('notification') && (lower.contains('on') || lower.contains('off') || lower.contains('enable') || lower.contains('disable'))) {
-      final enable = lower.contains('on') || lower.contains('enable');
-      await widget.onControlSetting(AppSetting.notifications, enable);
-      return 'Notifications ${enable ? 'enabled' : 'disabled'}.';
+    if (lower.contains('speak english') ||
+        lower.contains('switch to english')) {
+      await VoiceAssistant.instance.setLanguage('en-GH');
+      await widget.onControlSetting(AppSetting.language, 'en-GH');
+      return 'Language set to English.';
     }
-
-    if (lower.contains('auto speak') || lower.contains('auto talk') || lower.contains('speak replies')) {
-      final enable = lower.contains('on') || lower.contains('enable') || lower.contains('yes');
+    if (lower.contains('auto speak') || lower.contains('auto talk')) {
+      final enable = !lower.contains('off') && !lower.contains('disable');
+      setState(() => _autoSpeak = enable);
       await widget.onControlSetting(AppSetting.autoSpeak, enable);
       return 'Auto-speak ${enable ? 'enabled' : 'disabled'}.';
     }
-
-    // Quick info queries - instant local responses
-    if (lower.contains('what can you do') || lower.contains('help') || lower.contains('commands')) {
-      return _getHelpText();
-    }
-
-    if (lower.contains('where am i') || lower.contains('current location')) {
-      return 'I can\'t access GPS directly, but you can check the Map tab for your location.';
-    }
-
-    return null; // Not a recognized command, fall back to AI
+    return null;
   }
 
-  List<String> _getNavigationKeywords(AppNavigationTarget target) {
+  List _getNavigationKeywords(AppNavigationTarget target) {
     switch (target) {
       case AppNavigationTarget.home:
-        return ['home', 'dashboard', 'main'];
+        return ['home', 'dashboard', 'main', 'fie'];
       case AppNavigationTarget.profile:
         return ['profile', 'account', 'my profile'];
       case AppNavigationTarget.market:
-        return ['market', 'marketplace', 'buy', 'sell', 'prices'];
+        return ['market', 'marketplace', 'gua'];
+      case AppNavigationTarget.sell:
+        return ['sell', 'sell produce', 'tɔn nnɔbae'];
       case AppNavigationTarget.map:
-        return ['map', 'location', 'nearby', 'find'];
+        return ['map', 'asase mfonyin'];
       case AppNavigationTarget.activity:
-        return ['activity', 'settings', 'insights'];
+        return ['activity', 'insights'];
       case AppNavigationTarget.settings:
-        return ['settings', 'preferences', 'config'];
+        return ['settings', 'preferences', 'nhyehyɛe'];
       case AppNavigationTarget.transport:
-        return ['transport', 'delivery', 'shipping', 'logistics', 'rider'];
+        return ['transport', 'delivery', 'rider', 'lɔre', 'okada'];
       case AppNavigationTarget.orders:
-        return ['order', 'orders', 'purchase', 'my orders'];
+        return ['order', 'orders', 'my orders'];
     }
-  }
-
-  String _getHelpText() {
-    return '''Quick Commands (instant):
-• "Go to Home/Market/Map/Profile/Activity/Transport/Orders/Settings"
-• "Switch to dark mode" / "Enable light mode"
-• "Set language to Twi" / "Set language to English"
-• "Turn voice on/off"
-• "Enable/disable notifications"
-• "Turn auto-speak on/off"
-
-Ask me anything else for AI-powered help with farming, prices, weather, transport, orders, or plant problems!''';
   }
 
   void _scrollToBottom() {
@@ -349,15 +381,58 @@ Ask me anything else for AI-powered help with farming, prices, weather, transpor
     });
   }
 
-  Future<void> _handleVoiceInput() async {
+  Future _handleVoiceInput() async {
     final assistant = VoiceAssistant.instance;
     if (assistant.isRecording) {
+      setState(() => _statusText = 'Thinking…');
       final reply = await assistant.stopListening(shouldSpeak: false);
       if (reply != null && reply.transcript.isNotEmpty) {
-        _textController.text = reply.transcript;
-        await _sendMessage(reply.transcript);
+        setState(() {
+          _messages.add(
+            AIMessage(
+              id: 'user${DateTime.now().millisecondsSinceEpoch}',
+              text: reply.transcript,
+              isUser: true,
+              timestamp: DateTime.now(),
+            ),
+          );
+        });
+        _scrollToBottom();
+        await _applyBackendSetting(
+          reply.settingAction ?? reply.reply.settingAction,
+        );
+        final target = _parseNavTarget(
+          reply.navTarget ?? reply.reply.navTarget,
+        );
+        if (target != null) {
+          await widget.onNavigate(target);
+        }
+        final responseText = reply.reply.message.trim().isEmpty
+            ? 'I heard you.'
+            : reply.reply.message;
+        if (mounted) {
+          setState(() {
+            _messages.add(
+              AIMessage(
+                id: 'ai${DateTime.now().millisecondsSinceEpoch}',
+                text: responseText,
+                isUser: false,
+                timestamp: DateTime.now(),
+                type: target != null ? AIMessageType.success : AIMessageType.ai,
+              ),
+            );
+            _statusText = 'Ready';
+          });
+          _scrollToBottom();
+        }
+        if (_autoSpeak) {
+          await assistant.speak(responseText);
+        }
+      } else if (mounted) {
+        setState(() => _statusText = 'Ready');
       }
     } else {
+      await assistant.stopPlayback();
       await assistant.startListening();
       setState(() => _statusText = 'Listening…');
     }
@@ -367,32 +442,32 @@ Ask me anything else for AI-powered help with farming, prices, weather, transpor
   Widget build(BuildContext context) {
     final isDark = context.watch<ThemeController>().isDark;
     final panelWidth = _widthAnimation.value;
-
     return AnimatedBuilder(
       animation: _animationController,
       builder: (context, child) {
         return Positioned(
           right: 0,
-          top: 0,
-          bottom: 0,
+          top: 84,
+          bottom: 96,
           width: panelWidth,
           child: Material(
-            elevation: 16,
+            elevation: 12,
+            borderRadius: const BorderRadius.horizontal(
+              left: Radius.circular(22),
+            ),
+            clipBehavior: Clip.antiAlias,
             color: isDark ? const Color(0xFF1A1A2E) : Colors.white,
             child: Column(
               children: [
-                // Header - always visible
                 _buildHeader(isDark),
-
-                // Expanded content
                 Expanded(
                   child: Opacity(
                     opacity: _opacityAnimation.value,
-                    child: _isExpanded ? _buildExpandedContent(isDark) : const SizedBox.shrink(),
+                    child: _isExpanded
+                        ? _buildExpandedContent(isDark)
+                        : const SizedBox.shrink(),
                   ),
                 ),
-
-                // Input area - only when expanded
                 if (_isExpanded)
                   FadeTransition(
                     opacity: _opacityAnimation,
@@ -408,72 +483,51 @@ Ask me anything else for AI-powered help with farming, prices, weather, transpor
 
   Widget _buildHeader(bool isDark) {
     return Container(
-      height: 72,
+      height: 64,
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF16213E) : const Color(0xFFF5F5F5),
         border: Border(
-          bottom: BorderSide(
-            color: isDark ? Colors.white10 : Colors.black12,
-            width: 1,
-          ),
-          left: BorderSide(
-            color: isDark ? Colors.white10 : Colors.black12,
-            width: 1,
-          ),
+          bottom: BorderSide(color: isDark ? Colors.white10 : Colors.black12),
         ),
       ),
       child: Row(
         children: [
-          // Collapsed: just the avatar + expand button
           SizedBox(
-            width: 72,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // Kofi Avatar
-                GestureDetector(
-                  onTap: _toggleExpanded,
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF7655FF), Color(0xFF4E2BD9)],
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF7655FF).withValues(alpha: 0.3),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
+            width: 64,
+            child: Center(
+              child: GestureDetector(
+                onTap: _toggleExpanded,
+                child: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF7655FF), Color(0xFF4E2BD9)],
                     ),
-                    child: const Icon(
-                      Icons.auto_awesome_rounded,
-                      color: Colors.white,
-                      size: 22,
-                    ),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.auto_awesome_rounded,
+                    color: Colors.white,
+                    size: 20,
                   ),
                 ),
-              ],
+              ),
             ),
           ),
-
-          // Expanded: title + status + close button
           if (_isExpanded) ...[
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Kofi AI Navigator',
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                      color: Colors.white,
+                      fontSize: 14,
+                      color: isDark ? Colors.white : Colors.black87,
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -505,9 +559,8 @@ Ask me anything else for AI-powered help with farming, prices, weather, transpor
   Widget _buildExpandedContent(bool isDark) {
     return Column(
       children: [
-        // Quick Actions Bar
         Container(
-          height: 90,
+          height: 86,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           decoration: BoxDecoration(
             border: Border(
@@ -527,22 +580,26 @@ Ask me anything else for AI-powered help with farming, prices, weather, transpor
                 action: action,
                 onTap: () async {
                   await widget.onNavigate(action.target);
-                  _addMessage('Navigated to ${action.label}.', AIMessageType.success);
+                  final msg = 'Opening ${action.label}.';
+                  _addMessage(msg, AIMessageType.success);
+                  if (_autoSpeak) {
+                    unawaited(VoiceAssistant.instance.speak(msg));
+                  }
                 },
               );
             },
           ),
         ),
-
-        // Chat Messages
         Expanded(
           child: ListView.builder(
             controller: _scrollController,
             padding: const EdgeInsets.all(12),
             itemCount: _messages.length,
             itemBuilder: (context, index) {
-              final msg = _messages[index];
-              return _AIMessageBubble(message: msg, isDark: isDark);
+              return _AIMessageBubble(
+                message: _messages[index],
+                isDark: isDark,
+              );
             },
           ),
         ),
@@ -551,156 +608,137 @@ Ask me anything else for AI-powered help with farming, prices, weather, transpor
   }
 
   Widget _buildInputArea(bool isDark) {
-    final assistant = VoiceAssistant.instance;
-    final isRecording = assistant.isRecording;
-
+    final isRecording = VoiceAssistant.instance.isRecording;
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF16213E) : const Color(0xFFF5F5F5),
         border: Border(
-          top: BorderSide(
-            color: isDark ? Colors.white10 : Colors.black12,
-          ),
+          top: BorderSide(color: isDark ? Colors.white10 : Colors.black12),
         ),
       ),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          children: [
-            // Voice button
-            Container(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: isRecording
-                    ? const LinearGradient(colors: [Colors.red, Colors.redAccent])
-                    : const LinearGradient(colors: [Color(0xFF7655FF), Color(0xFF4E2BD9)]),
-              ),
-              child: IconButton(
-                onPressed: _handleVoiceInput,
-                icon: Icon(
-                  isRecording ? Icons.stop_rounded : Icons.mic_rounded,
-                  color: Colors.white,
-                  size: 22,
-                ),
-                tooltip: isRecording ? 'Stop listening' : 'Voice input',
-              ),
-            ),
-            const SizedBox(width: 8),
-
-            // Text input
-            Expanded(
-              child: TextField(
-                controller: _textController,
-                enabled: !_isProcessing,
-                onSubmitted: (value) {
-                  _textController.clear();
-                  _sendMessage(value);
-                },
-                decoration: InputDecoration(
-                  hintText: 'Type or say "Go to Market", "Dark mode on"...',
-                  hintStyle: TextStyle(
-                    color: isDark ? Colors.white38 : Colors.black38,
-                    fontSize: 13,
-                  ),
-                  filled: true,
-                  fillColor: isDark ? const Color(0xFF0F1A2E) : Colors.white,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide.none,
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(
-                      color: const Color(0xFF7655FF),
-                      width: 2,
+      child: Row(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: isRecording
+                  ? const LinearGradient(colors: [Colors.red, Colors.redAccent])
+                  : const LinearGradient(
+                      colors: [Color(0xFF7655FF), Color(0xFF4E2BD9)],
                     ),
-                  ),
+            ),
+            child: IconButton(
+              onPressed: _handleVoiceInput,
+              icon: Icon(
+                isRecording ? Icons.stop_rounded : Icons.mic_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
+              tooltip: isRecording ? 'Stop listening' : 'Speak command',
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: TextField(
+              controller: _textController,
+              enabled: !_isProcessing,
+              onSubmitted: (value) {
+                _textController.clear();
+                _sendMessage(value);
+              },
+              decoration: InputDecoration(
+                hintText: 'Say or type "Market", "Sell"...',
+                hintStyle: TextStyle(
+                  color: isDark ? Colors.white38 : Colors.black38,
+                  fontSize: 12,
                 ),
-                style: TextStyle(
-                  color: isDark ? Colors.white : Colors.black,
-                  fontSize: 14,
+                filled: true,
+                fillColor: isDark ? const Color(0xFF0F1A2E) : Colors.white,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
                 ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(22),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+              style: TextStyle(
+                color: isDark ? Colors.white : Colors.black,
+                fontSize: 13,
               ),
             ),
-
-            const SizedBox(width: 8),
-
-            // Send button
-            Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(colors: [Color(0xFF7655FF), Color(0xFF4E2BD9)]),
-                shape: BoxShape.circle,
+          ),
+          const SizedBox(width: 6),
+          Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Color(0xFF7655FF), Color(0xFF4E2BD9)],
               ),
-              child: IconButton(
-                onPressed: _isProcessing
-                    ? null
-                    : () {
-                        final text = _textController.text;
-                        _textController.clear();
-                        _sendMessage(text);
-                      },
-                icon: const Icon(Icons.send_rounded, color: Colors.white, size: 20),
-                tooltip: 'Send',
-              ),
+              shape: BoxShape.circle,
             ),
-          ],
-        ),
+            child: IconButton(
+              onPressed: _isProcessing
+                  ? null
+                  : () {
+                      final text = _textController.text;
+                      _textController.clear();
+                      _sendMessage(text);
+                    },
+              icon: const Icon(
+                Icons.send_rounded,
+                color: Colors.white,
+                size: 18,
+              ),
+              tooltip: 'Send',
+            ),
+          ),
+        ],
       ),
     );
   }
 
   void _addMessage(String text, AIMessageType type) {
     setState(() {
-      _messages.add(AIMessage(
-        id: 'msg_${DateTime.now().millisecondsSinceEpoch}',
-        text: text,
-        isUser: false,
-        timestamp: DateTime.now(),
-        type: type,
-      ));
+      _messages.add(
+        AIMessage(
+          id: 'msg${DateTime.now().millisecondsSinceEpoch}',
+          text: text,
+          isUser: false,
+          timestamp: DateTime.now(),
+          type: type,
+        ),
+      );
     });
     _scrollToBottom();
   }
 }
 
-/// Quick action button for the navigation bar
 class _QuickActionButton extends StatelessWidget {
-  const _QuickActionButton({
-    required this.action,
-    required this.onTap,
-  });
-
+  const _QuickActionButton({required this.action, required this.onTap});
   final QuickAction action;
   final VoidCallback onTap;
-
   @override
   Widget build(BuildContext context) {
-    final isDark = context.watch<ThemeController>().isDark;
+    final isDark = context.watch().isDark;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: Container(
-          width: 72,
+          width: 68,
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
             color: isDark ? const Color(0xFF1F2A44) : Colors.white,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isDark ? Colors.white10 : Colors.black12,
-            ),
+            border: Border.all(color: isDark ? Colors.white10 : Colors.black12),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                action.icon,
-                color: const Color(0xFF7655FF),
-                size: 24,
-              ),
+              Icon(action.icon, color: const Color(0xFF7655FF), size: 22),
               const SizedBox(height: 4),
               Text(
                 action.label,
@@ -721,102 +759,49 @@ class _QuickActionButton extends StatelessWidget {
   }
 }
 
-/// Message bubble in the AI panel
 class _AIMessageBubble extends StatelessWidget {
-  const _AIMessageBubble({
-    required this.message,
-    required this.isDark,
-  });
-
+  const _AIMessageBubble({required this.message, required this.isDark});
   final AIMessage message;
   final bool isDark;
-
   @override
   Widget build(BuildContext context) {
     final isUser = message.isUser;
-    final isSystem = message.type == AIMessageType.system;
     final isError = message.type == AIMessageType.error;
     final isSuccess = message.type == AIMessageType.success;
-
     Color bubbleColor;
     Color textColor;
-    Alignment alignment;
-    CrossAxisAlignment crossAxisAlignment;
-
     if (isUser) {
       bubbleColor = const Color(0xFF7655FF);
       textColor = Colors.white;
-      alignment = Alignment.centerRight;
-      crossAxisAlignment = CrossAxisAlignment.end;
-    } else if (isSystem) {
-      bubbleColor = isDark ? const Color(0xFF1F2A44) : const Color(0xFFF0F0F0);
-      textColor = isDark ? Colors.white70 : Colors.black54;
-      alignment = Alignment.centerLeft;
-      crossAxisAlignment = CrossAxisAlignment.start;
     } else if (isError) {
       bubbleColor = Colors.red.withValues(alpha: 0.15);
       textColor = Colors.redAccent;
-      alignment = Alignment.centerLeft;
-      crossAxisAlignment = CrossAxisAlignment.start;
     } else if (isSuccess) {
       bubbleColor = Colors.green.withValues(alpha: 0.15);
-      textColor = Colors.greenAccent;
-      alignment = Alignment.centerLeft;
-      crossAxisAlignment = CrossAxisAlignment.start;
+      textColor = isDark ? Colors.greenAccent : Colors.green.shade900;
     } else {
       bubbleColor = isDark ? const Color(0xFF1F2A44) : const Color(0xFFF0F0F0);
       textColor = isDark ? Colors.white : Colors.black87;
-      alignment = Alignment.centerLeft;
-      crossAxisAlignment = CrossAxisAlignment.start;
     }
-
     return Align(
-      alignment: alignment,
+      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
-        constraints: const BoxConstraints(maxWidth: 280),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        constraints: const BoxConstraints(maxWidth: 250),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: bubbleColor,
-          borderRadius: BorderRadius.circular(16).copyWith(
-            bottomLeft: isUser ? const Radius.circular(16) : const Radius.circular(4),
-            bottomRight: isUser ? const Radius.circular(4) : const Radius.circular(16),
-          ),
+          borderRadius: BorderRadius.circular(14),
         ),
-        child: Column(
-          crossAxisAlignment: crossAxisAlignment,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              message.text,
-              style: TextStyle(
-                color: textColor,
-                fontSize: 13,
-                height: 1.3,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _formatTime(message.timestamp),
-              style: TextStyle(
-                color: textColor.withValues(alpha: 0.6),
-                fontSize: 9,
-              ),
-            ),
-          ],
+        child: Text(
+          message.text,
+          style: TextStyle(color: textColor, fontSize: 13, height: 1.3),
         ),
       ),
     );
   }
-
-  String _formatTime(DateTime time) {
-    final hour = time.hour.toString().padLeft(2, '0');
-    final minute = time.minute.toString().padLeft(2, '0');
-    return '$hour:$minute';
-  }
 }
 
-/// AI Message model
 class AIMessage {
   const AIMessage({
     required this.id,
@@ -825,7 +810,6 @@ class AIMessage {
     required this.timestamp,
     this.type = AIMessageType.ai,
   });
-
   final String id;
   final String text;
   final bool isUser;
@@ -835,7 +819,6 @@ class AIMessage {
 
 enum AIMessageType { ai, user, system, error, success }
 
-/// Quick action definition
 class QuickAction {
   const QuickAction({
     required this.icon,
@@ -843,18 +826,17 @@ class QuickAction {
     required this.target,
     this.tooltip,
   });
-
   final IconData icon;
   final String label;
   final AppNavigationTarget target;
   final String? tooltip;
 }
 
-/// Navigation targets for the app
 enum AppNavigationTarget {
   home,
   profile,
   market,
+  sell,
   map,
   activity,
   settings,
@@ -862,11 +844,4 @@ enum AppNavigationTarget {
   orders,
 }
 
-/// App settings that can be controlled by AI
-enum AppSetting {
-  theme,
-  language,
-  voiceEnabled,
-  notifications,
-  autoSpeak,
-}
+enum AppSetting { theme, language, voiceEnabled, notifications, autoSpeak }

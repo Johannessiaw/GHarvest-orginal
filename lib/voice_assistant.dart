@@ -126,6 +126,22 @@ class VoiceAssistant implements VoiceAssistantBase {
     return answer;
   }
 
+  Future<AiReply> askTextWithNavigation(
+    String prompt, {
+    bool shouldSpeak = true,
+  }) async {
+    final cleaned = prompt.trim();
+    if (cleaned.isEmpty) return const AiReply(message: '');
+    final reply = await _ai.chat(
+      message: cleaned,
+      language: _selectedLanguage,
+      conversationId: _conversationId,
+    );
+    _conversationId = reply.conversationId ?? _conversationId;
+    if (shouldSpeak) await speak(reply.message);
+    return reply;
+  }
+
   @override
   Future<void> startListening() async {
     if (_recording) return;

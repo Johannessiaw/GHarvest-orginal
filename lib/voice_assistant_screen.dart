@@ -1,32 +1,1103 @@
-/// VoiceAssistantScreen — full-screen Kofi chat UI.
-///
-/// Preserves all existing functionality:
-///   • Bubble conversation list
-///   • Text input + send
-///   • Manual mic recording (push-to-talk)
-///   • Language picker
-///   • Mute / unmute
-///   • Per-message manual replay button
-///
-/// Adds continuous-mode conversation:
-///   • Single toggle activates the full listen→think→speak→listen loop
-///   • Waveform widget reacts to real microphone amplitude
-///   • State labels follow every phase of the conversation
-///   • Mic button acts as barge-in trigger when Kofi is speaking
-///   • Stale responses are discarded via VoiceLoopController generation IDs
-library;
-
 import 'dart:async';
-
+import 'dart:io';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-
-import 'app_colors.dart';
-import 'language_catalog.dart';
+import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 import 'services/ai_bridge_service.dart';
-import 'voice_assistant.dart';
-import 'voice_loop_controller.dart';
-import 'widgets/voice_waveform.dart';
+import 'services/browser_speech.dart';
+import 'services/ghanaian_text_normalizer.dart';
+import 'voice_loop_config.dart';
+import 'voice_preferences.dart';
+
+/// VoiceAssistantBase — abstract interface consumed by [VoiceLoopController].
+abstract class VoiceAssistantBase {
+  Stream<double> get amplitudeStream;
+  bool get isRecording;
+  bool get isPlaying;
+  String get selectedLanguage;
+  VoicePreferences get voicePrefs;
+  void Function()? onTtsComplete;
+
+  Future<void> startListening();
+  Future<VoiceReply?> stopListening({bool shouldSpeak});
+  Future<void> cancelRecording();
+  Future<void> startBargeInMonitor();
+  Future<void> stopBargeInMonitor();
+  Future<void> stop();
+  Future<void> promoteBargeInToRecording();
+  Future<void> stopPlayback({bool keepMicrophone = false});
+  Future<void> speak(String text);
+  Future<void> playBytes(Uint8List bytes);
+  Future<void> dispose();
+}
+
+class VoiceAssistant implements VoiceAssistantBase {
+  VoiceAssistant._() {
+    _initAudioPlayerListeners();
+  }
+
+  static final VoiceAssistant instance = VoiceAssistant._();
+
+  final AudioPlayer _audioPlayer = AudioPlayer();
+  final AudioRecorder _recorder = AudioRecorder();
+  final GHarvestAiBridge _ai = GHarvestAiBridge();
+
+  // In-memory LRU cache for instant playback of repeated screen prompts
+  final Map<String, Uint8List> _ttsCache = <String, Uint8List>{};
+  static const int _maxCacheEntries = 50;
+
+  String _selectedLanguage = 'en-GH';
+  String? _conversationId;
+  String? _recordingPath;
+  bool _muted = false;
+  bool _recording = false;
+  bool _ttsPlaying = false;
+  bool _bargeInMonitoring = false;
+  String? _bargeInPath;
+  VoicePreferences _voicePrefs = const VoicePreferences();
+
+  // Incremented whenever playback is stopped/interrupted to abort queued chunks
+  int _speakGeneration = 0;
+
+  @override
+  void Function()? onTtsComplete;
+
+  bool get muted => _muted;
+
+  @override
+  bool get isRecording => _recording;
+
+  @override
+  bool get isPlaying => _ttsPlaying;
+
+  @override
+  String get selectedLanguage => _selectedLanguage;
+
+  @override
+  VoicePreferences get voicePrefs => _voicePrefs;
+
+  bool get supportsTwi => true;
+
+  @override
+  Stream<double> get amplitudeStream => _recorder
+      .onAmplitudeChanged(
+        const Duration(
+          milliseconds: VoiceLoopConfig.amplitudePollingIntervalMs,
+        ),
+      )
+      .map((amp) => amp.current)
+      .handleError((_) {});
+
+  void _initAudioPlayerListeners() {
+    _audioPlayer.onPlayerStateChanged.listen((playerState) {
+      if (playerState == PlayerState.playing) {
+        _ttsPlaying = true;
+      }
+    });
+  }
+
+  Future<void> setLanguage(String language) async {
+    _selectedLanguage = language;
+  }
+
+  Future<AiReply> askTextWithNavigation(
+    String prompt, {
+    bool shouldSpeak = true,
+  }) async {
+    final cleaned = prompt.trim();
+    if (cleaned.isEmpty) {
+      return const AiReply(message: '');
+    }
+    AiReply result;
+    try {
+      result = await _ai.chat(
+        message: cleaned,
+        language: _selectedLanguage,
+        conversationId: _conversationId,
+      );
+      if (result.message.trim().isEmpty) {
+        throw const AiBridgeException('Kofi returned an empty response.');
+      }
+      _conversationId = result.conversationId ?? _conversationId;
+    } catch (_) {
+      final fallback = localAssistantAnswer(
+        cleaned,
+        language: _selectedLanguage,
+      );
+      result = AiReply(message: fallback, language: _selectedLanguage);
+    }
+    if (shouldSpeak && result.message.trim().isNotEmpty) {
+      await speak(result.message);
+    }
+    return result;
+  }
+
+  Future<String> askText(String prompt, {bool shouldSpeak = false}) async {
+    final reply = await askTextWithNavigation(prompt, shouldSpeak: shouldSpeak);
+    return reply.message;
+  }
+
+  @override
+  Future<void> startListening() async {
+    if (_recording) return;
+    if (!await _recorder.hasPermission()) {
+      throw const AiBridgeException('Microphone permission was not granted.');
+    }
+    if (kIsWeb) {
+      _recordingPath = 'gharvest_voice.wav';
+    } else {
+      final dir = await getTemporaryDirectory();
+      _recordingPath = path.join(
+        dir.path,
+        'gharvest_voice_${DateTime.now().millisecondsSinceEpoch}.m4a',
+      );
+    }
+    await _recorder.start(
+      RecordConfig(
+        encoder: kIsWeb ? AudioEncoder.wav : AudioEncoder.aacLc,
+        sampleRate: 16000,
+        numChannels: 1,
+        bitRate: 48000,
+      ),
+      path: _recordingPath!,
+    );
+    _recording = true;
+  }
+
+  @override
+  Future<void> startBargeInMonitor() async {
+    if (_bargeInMonitoring || _recording) return;
+    if (!await _recorder.hasPermission()) return;
+    final dir = kIsWeb ? null : await getTemporaryDirectory();
+    _bargeInPath = kIsWeb
+        ? 'gharvest_bargein.wav'
+        : path.join(
+            dir!.path,
+            'gharvest_bargein_${DateTime.now().millisecondsSinceEpoch}.m4a',
+          );
+    try {
+      await _recorder.start(
+        RecordConfig(
+          encoder: kIsWeb ? AudioEncoder.wav : AudioEncoder.aacLc,
+          sampleRate: 16000,
+          numChannels: 1,
+          bitRate: 48000,
+        ),
+        path: _bargeInPath!,
+      );
+      _bargeInMonitoring = true;
+    } catch (_) {
+      _bargeInMonitoring = false;
+      _bargeInPath = null;
+    }
+  }
+
+  @override
+  Future<void> stopBargeInMonitor() async {
+    if (!_bargeInMonitoring) return;
+    _bargeInMonitoring = false;
+    try {
+      final recorded = await _recorder.stop();
+      if (!kIsWeb && recorded != null && recorded.isNotEmpty) {
+        try {
+          await File(recorded).delete();
+        } catch (_) {}
+      }
+    } catch (_) {}
+    _bargeInPath = null;
+  }
+
+  @override
+  Future<void> promoteBargeInToRecording() async {
+    if (!_bargeInMonitoring || _bargeInPath == null) {
+      throw const AiBridgeException(
+        'No active voice interruption is available.',
+      );
+    }
+    _bargeInMonitoring = false;
+    _recording = true;
+    _recordingPath = _bargeInPath;
+    _bargeInPath = null;
+  }
+
+  @override
+  Future<VoiceReply?> stopListening({bool shouldSpeak = false}) async {
+    if (!_recording) return null;
+    final recorded = await _recorder.stop();
+    _recording = false;
+    if (recorded == null || recorded.isEmpty) return null;
+
+    if (kIsWeb) {
+      final reply = await _ai.voiceFromRecordingUrl(
+        recordingUrl: recorded,
+        language: _selectedLanguage,
+        conversationId: _conversationId,
+        includeTts: true,
+      );
+      _conversationId = reply.conversationId ?? _conversationId;
+      if (reply.detectedLanguage != null &&
+          reply.detectedLanguage!.isNotEmpty) {
+        _selectedLanguage = reply.detectedLanguage!;
+      }
+      if (shouldSpeak) {
+        if (reply.audioBytes != null && reply.audioBytes!.isNotEmpty) {
+          await playBytes(reply.audioBytes!);
+        } else {
+          await speak(reply.reply.message);
+        }
+      }
+      return reply;
+    }
+
+    final file = File(recorded);
+    try {
+      if (!await file.exists() || await file.length() == 0) {
+        throw const AiBridgeException('The recording was empty.');
+      }
+      final reply = await _ai.voice(
+        audioFile: file,
+        language: _selectedLanguage,
+        conversationId: _conversationId,
+        includeTts: true,
+      );
+      _conversationId = reply.conversationId ?? _conversationId;
+      if (reply.detectedLanguage != null &&
+          reply.detectedLanguage!.isNotEmpty) {
+        _selectedLanguage = reply.detectedLanguage!;
+      }
+      if (shouldSpeak) {
+        if (reply.audioBytes != null && reply.audioBytes!.isNotEmpty) {
+          await playBytes(reply.audioBytes!);
+        } else {
+          await speak(reply.reply.message);
+        }
+      }
+      return reply;
+    } catch (error) {
+      if (error is AiBridgeException) rethrow;
+      throw AiBridgeException('Voice request failed: $error');
+    } finally {
+      try {
+        await file.delete();
+      } catch (_) {}
+      _recordingPath = null;
+    }
+  }
+
+  @override
+  Future<void> cancelRecording() async {
+    if (!_recording) return;
+    try {
+      await _recorder.stop();
+    } catch (_) {}
+    _recording = false;
+    final recorded = _recordingPath;
+    _recordingPath = null;
+    if (recorded != null) {
+      try {
+        await File(recorded).delete();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> setMuted(bool value) async {
+    _muted = value;
+    if (value) {
+      _speakGeneration++;
+      _ttsPlaying = false;
+      if (kIsWeb) cancelBrowserSpeech();
+      await _audioPlayer.stop();
+    }
+  }
+
+  Future<void> loadPreferences() async {
+    _voicePrefs = await VoicePreferences.load();
+    if (_voicePrefs.defaultLanguage.isNotEmpty) {
+      _selectedLanguage = _voicePrefs.defaultLanguage;
+    }
+  }
+
+  Future<void> savePreferences(VoicePreferences prefs) async {
+    _voicePrefs = prefs;
+    await prefs.save();
+    if (prefs.defaultLanguage.isNotEmpty) {
+      _selectedLanguage = prefs.defaultLanguage;
+      await setLanguage(prefs.defaultLanguage);
+    }
+  }
+
+  Future<void> toggleMute() => setMuted(!_muted);
+
+  List<String> _splitIntoChunks(String text) {
+    final sentences = text
+        .split(RegExp(r'(?<=[.!?])\s+'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (sentences.length <= 1) return sentences;
+
+    final merged = <String>[];
+    var buffer = '';
+    for (final sentence in sentences) {
+      if (buffer.isEmpty) {
+        buffer = sentence;
+      } else if (buffer.length < 25) {
+        buffer = '$buffer $sentence';
+      } else {
+        merged.add(buffer);
+        buffer = sentence;
+      }
+    }
+    if (buffer.isNotEmpty) merged.add(buffer);
+    return merged;
+  }
+
+  Future _fetchOrCacheChunk({
+    required String chunk,
+    required String language,
+    required bool isCodeSwitch,
+  }) async {
+    final dialect = language == 'tw' ? 'asante' : null;
+    final cacheKey = '$language|${dialect ?? ''}|$isCodeSwitch|$chunk';
+    final cached = _ttsCache[cacheKey];
+    if (cached != null) return cached;
+    final audio = await _ai.tts(
+      text: chunk,
+      language: language,
+      mixed: isCodeSwitch,
+      dialect: dialect,
+      speed: 1.15,
+    );
+    if (_ttsCache.length >= _maxCacheEntries) {
+      _ttsCache.remove(_ttsCache.keys.first);
+    }
+    _ttsCache[cacheKey] = audio.bytes;
+    return audio.bytes;
+  }
+
+  Future _playBytesAndWait(Uint8List bytes, int generation) async {
+    if (_muted || generation != _speakGeneration) return;
+    await _audioPlayer.stop();
+    if (_muted || generation != _speakGeneration) return;
+    final completer = Completer();
+    late StreamSubscription completeSub;
+    late StreamSubscription stateSub;
+    void finish() {
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+    }
+
+    completeSub = _audioPlayer.onPlayerComplete.listen((_) => finish());
+    stateSub = _audioPlayer.onPlayerStateChanged.listen((state) {
+      if (state == PlayerState.stopped || state == PlayerState.completed) {
+        finish();
+      }
+    });
+    try {
+      await _audioPlayer.play(BytesSource(bytes, mimeType: 'audio/wav'));
+      await completer.future.timeout(
+        const Duration(seconds: 60),
+        onTimeout: () =>
+            throw TimeoutException('Audio playback did not complete.'),
+      );
+    } finally {
+      await completeSub.cancel();
+      await stateSub.cancel();
+    }
+  }
+
+  /// Plays pre-synthesized WAV audio returned directly from /api/v1/ai/voice.
+  @override
+  Future playBytes(Uint8List bytes) async {
+    if (_muted || bytes.isEmpty) return;
+    final generation = ++_speakGeneration;
+    _ttsPlaying = true;
+    try {
+      await _playBytesAndWait(bytes, generation);
+      if (generation == _speakGeneration) {
+        _ttsPlaying = false;
+        onTtsComplete?.call();
+      }
+    } catch (error) {
+      if (generation == _speakGeneration) {
+        _ttsPlaying = false;
+      }
+      throw AiBridgeException('Voice audio playback failed: $error');
+    }
+  }
+
+  @override
+  Future speak(String text) async {
+    final rawText = text.trim();
+    if (rawText.isEmpty || _muted) return;
+    final generation = ++_speakGeneration;
+    final language = _selectedLanguage;
+    final normalizedText = GhanaianTextNormalizer.normalize(
+      rawText,
+      languageCode: language,
+    );
+    _ttsPlaying = true;
+    final isCodeSwitch =
+        _voicePrefs.mode == VoiceInteractionMode.mixed ||
+        (normalizedText.contains('[') && language == 'tw');
+    final chunks = _splitIntoChunks(normalizedText);
+    if (chunks.isEmpty) {
+      _ttsPlaying = false;
+      return;
+    }
+    try {
+      final useBrowserSpeech = kIsWeb && language != 'tw';
+      Future? nextFuture = useBrowserSpeech
+          ? null
+          : _fetchOrCacheChunk(
+              chunk: chunks[0],
+              language: language,
+              isCodeSwitch: isCodeSwitch,
+            );
+      for (var i = 0; i < chunks.length; i++) {
+        if (_muted || generation != _speakGeneration) return;
+        if (useBrowserSpeech) {
+          await speakWithBrowserSpeech(chunks[i], language: language);
+          continue;
+        }
+        Uint8List currentBytes;
+        try {
+          currentBytes = await nextFuture!;
+        } catch (error) {
+          if (!kIsWeb || _muted || generation != _speakGeneration) rethrow;
+          await speakWithBrowserSpeech(chunks[i], language: language);
+          nextFuture = i + 1 < chunks.length
+              ? _fetchOrCacheChunk(
+                  chunk: chunks[i + 1],
+                  language: language,
+                  isCodeSwitch: isCodeSwitch,
+                )
+              : null;
+          continue;
+        }
+        nextFuture = i + 1 < chunks.length
+            ? _fetchOrCacheChunk(
+                chunk: chunks[i + 1],
+                language: language,
+                isCodeSwitch: isCodeSwitch,
+              )
+            : null;
+        if (_muted || generation != _speakGeneration) return;
+        try {
+          await _playBytesAndWait(currentBytes, generation);
+        } catch (error) {
+          if (!kIsWeb || _muted || generation != _speakGeneration) rethrow;
+          await _audioPlayer.stop();
+          await speakWithBrowserSpeech(chunks[i], language: language);
+        }
+      }
+      if (generation == _speakGeneration) {
+        _ttsPlaying = false;
+        onTtsComplete?.call();
+      }
+    } catch (error) {
+      if (generation == _speakGeneration) {
+        _ttsPlaying = false;
+      }
+      throw AiBridgeException('Kasa TTS failed: $error');
+    }
+  }
+
+  @override
+  Future stopPlayback({bool keepMicrophone = false}) async {
+    _speakGeneration++;
+    onTtsComplete = null;
+    _ttsPlaying = false;
+    if (kIsWeb) cancelBrowserSpeech();
+    if (!keepMicrophone) {
+      await stopBargeInMonitor();
+    }
+    await _audioPlayer.stop();
+  }
+
+  @override
+  Future stop() async {
+    await stopPlayback();
+  }
+
+  @override
+  Future dispose() async {
+    _speakGeneration++;
+    onTtsComplete = null;
+    await stopBargeInMonitor();
+    await cancelRecording();
+    await _audioPlayer.dispose();
+    _recorder.dispose();
+    _ai.dispose();
+  }
+}
+
+/// VoiceLoopController — authoritative state machine for continuous voice
+/// conversation and hands-free app navigation with Kofi.
+
+/// All possible states of the continuous voice conversation loop.
+enum VoiceLoopState {
+  idle,
+  calibrating,
+  listening,
+  userSpeaking,
+  processingSTT,
+  thinking,
+  speaking,
+  interrupted,
+  error,
+}
+
+class VoiceLoopController extends ChangeNotifier {
+  VoiceLoopController({VoiceAssistantBase? assistant})
+    : _assistant = assistant ?? VoiceAssistant.instance;
+
+  final VoiceAssistantBase _assistant;
+
+  /// Fired when the backend AI returns a screen navigation target
+  /// (e.g., `home`, `profile`, `market`, `sell`, `map`, `transport`, `orders`, `settings`).
+  void Function(String navTarget)? onNavigationCommand;
+
+  /// Fired when the backend AI returns an app setting command
+  /// (e.g., `{'setting': 'theme', 'value': true}`).
+  void Function(String setting, dynamic value)? onSettingCommand;
+
+  // ── Public state ──────────────────────────────────────────────────
+  VoiceLoopState get state => _state;
+  double get currentAmplitudeDb => _smoothedAmplitudeDb;
+  String? get lastError => _lastError;
+  String? get lastTranscript => _lastTranscript;
+  String? get lastResponse => _lastResponse;
+  bool get isContinuousModeActive => _continuousModeActive;
+
+  // ── Private state ─────────────────────────────────────────────────
+  VoiceLoopState _state = VoiceLoopState.idle;
+  bool _continuousModeActive = false;
+  String? _lastError;
+  String? _lastTranscript;
+  String? _lastResponse;
+
+  // Amplitude / silence detection
+  double _smoothedAmplitudeDb = VoiceLoopConfig.waveformFloorDb;
+  double _baselineDb = VoiceLoopConfig.waveformFloorDb;
+  int _baselineSamplesCollected = 0;
+  double _baselineAccumulator = 0.0;
+  int _silenceConsecutiveMs = 0;
+  int _recordingElapsedMs = 0;
+  bool _speechHasStarted = false;
+
+  // Barge-in tracking
+  int _bargeInConfirmationCount = 0;
+  int _speakingElapsedMs = 0;
+
+  // Race-condition protection
+  int _currentGeneration = 0;
+
+  // Timers / subscriptions
+  StreamSubscription<double>? _amplitudeSub;
+  Timer? _maxRecordingTimer;
+  Timer? _speakingTickTimer;
+
+  // ── Public API ────────────────────────────────────────────────────
+  Future<void> startContinuousMode() async {
+    if (_continuousModeActive) return;
+    _continuousModeActive = true;
+    await _beginListenCycle(isFirstCycle: true);
+  }
+
+  Future<void> stopContinuousMode() async {
+    _continuousModeActive = false;
+    await _fullStop();
+    _transition(VoiceLoopState.idle);
+  }
+
+  Future<void> startManualRecording() async {
+    if (_state != VoiceLoopState.idle && _state != VoiceLoopState.error) {
+      return;
+    }
+    _incrementGeneration();
+    _resetTurnTracking();
+    try {
+      await _assistant.startListening();
+      _transition(VoiceLoopState.userSpeaking);
+      _startMaxRecordingTimer();
+      _startAmplitudeMonitor(forBargein: false);
+    } catch (e) {
+      _setError(e.toString());
+    }
+  }
+
+  Future<void> stopManualRecording() async {
+    if (_state != VoiceLoopState.userSpeaking &&
+        _state != VoiceLoopState.listening) {
+      return;
+    }
+    await _submitRecording();
+  }
+
+  Future<void> cancel() async {
+    _continuousModeActive = false;
+    await _fullStop();
+    _transition(VoiceLoopState.idle);
+  }
+
+  Future<void> interrupt() async {
+    if (_state != VoiceLoopState.speaking) return;
+    await _executeBargein();
+  }
+
+  Future<void> retryAfterError() async {
+    if (_state != VoiceLoopState.error) return;
+    if (_continuousModeActive) {
+      await _beginListenCycle();
+    } else {
+      _transition(VoiceLoopState.idle);
+    }
+  }
+
+  // ── Internal cycle ────────────────────────────────────────────────
+  Future<void> _beginListenCycle({bool isFirstCycle = false}) async {
+    _incrementGeneration();
+    if (isFirstCycle) {
+      _resetCalibration();
+    } else {
+      _resetTurnTracking();
+    }
+    _resetBargeInTracking();
+
+    await _assistant.stop();
+
+    if (isFirstCycle) {
+      _transition(VoiceLoopState.calibrating);
+    } else {
+      await Future<void>.delayed(
+        const Duration(milliseconds: VoiceLoopConfig.postTtsAudioSettleMs),
+      );
+      if (!_continuousModeActive) return;
+    }
+
+    try {
+      await _assistant.startListening();
+    } catch (e) {
+      _setError('Microphone error: $e');
+      return;
+    }
+
+    if (!isFirstCycle) {
+      _transition(VoiceLoopState.listening);
+    }
+    _startAmplitudeMonitor(forBargein: false);
+    _startMaxRecordingTimer();
+  }
+
+  // ── Amplitude monitor ─────────────────────────────────────────────
+  void _startAmplitudeMonitor({required bool forBargein}) {
+    _amplitudeSub?.cancel();
+    _amplitudeSub = _assistant.amplitudeStream.listen((db) {
+      if (forBargein) {
+        _onAmplitudeBargeinMode(db);
+      } else {
+        _onAmplitudeListenMode(db);
+      }
+    }, onError: (_) {});
+  }
+
+  void _stopAmplitudeMonitor() {
+    _amplitudeSub?.cancel();
+    _amplitudeSub = null;
+  }
+
+  // ── Amplitude handlers ────────────────────────────────────────────
+  void _onAmplitudeListenMode(double db) {
+    _smoothedAmplitudeDb = _ema(_smoothedAmplitudeDb, db);
+    notifyListeners();
+    _recordingElapsedMs += VoiceLoopConfig.amplitudePollingIntervalMs;
+
+    if (_state == VoiceLoopState.calibrating ||
+        (_state == VoiceLoopState.listening &&
+            _baselineSamplesCollected < VoiceLoopConfig.baselineSampleCount)) {
+      _baselineAccumulator += db;
+      _baselineSamplesCollected++;
+      if (_baselineSamplesCollected >= VoiceLoopConfig.baselineSampleCount) {
+        _baselineDb =
+            _baselineAccumulator / VoiceLoopConfig.baselineSampleCount;
+        if (_state == VoiceLoopState.calibrating) {
+          _transition(VoiceLoopState.listening);
+        }
+      }
+      return;
+    }
+
+    final threshold = _speechThreshold();
+
+    if (_state == VoiceLoopState.listening) {
+      if (_smoothedAmplitudeDb >= threshold) {
+        _speechHasStarted = true;
+        _silenceConsecutiveMs = 0;
+        _transition(VoiceLoopState.userSpeaking);
+      }
+      return;
+    }
+
+    if (_state == VoiceLoopState.userSpeaking) {
+      if (_smoothedAmplitudeDb < threshold) {
+        _silenceConsecutiveMs += VoiceLoopConfig.amplitudePollingIntervalMs;
+        if (_recordingElapsedMs >= VoiceLoopConfig.minRecordingDurationMs &&
+            _speechHasStarted &&
+            _silenceConsecutiveMs >= VoiceLoopConfig.endOfSpeechSilenceMs) {
+          _maxRecordingTimer?.cancel();
+          _submitRecording();
+        }
+      } else {
+        _silenceConsecutiveMs = 0;
+        _speechHasStarted = true;
+      }
+    }
+  }
+
+  void _onAmplitudeBargeinMode(double db) {
+    _smoothedAmplitudeDb = _ema(_smoothedAmplitudeDb, db);
+    notifyListeners();
+    _speakingElapsedMs += VoiceLoopConfig.amplitudePollingIntervalMs;
+
+    if (_speakingElapsedMs < VoiceLoopConfig.bargeInMinSpeakingMs) {
+      return;
+    }
+
+    final threshold = _speechThreshold();
+    if (_smoothedAmplitudeDb >= threshold) {
+      _bargeInConfirmationCount++;
+      if (_bargeInConfirmationCount >=
+          VoiceLoopConfig.bargeInConfirmationSamples) {
+        _executeBargein();
+      }
+    } else {
+      _bargeInConfirmationCount = 0;
+    }
+  }
+
+  double _speechThreshold() {
+    final adaptive = _baselineDb + VoiceLoopConfig.speechStartMarginDb;
+    return adaptive > VoiceLoopConfig.minimumSpeechThresholdDb
+        ? adaptive
+        : VoiceLoopConfig.minimumSpeechThresholdDb;
+  }
+
+  // ── Submit recording ──────────────────────────────────────────────
+  Future<void> _submitRecording() async {
+    final generation = _currentGeneration;
+    _stopAmplitudeMonitor();
+    _maxRecordingTimer?.cancel();
+
+    if (_state != VoiceLoopState.userSpeaking &&
+        _state != VoiceLoopState.listening) {
+      return;
+    }
+
+    _transition(VoiceLoopState.processingSTT);
+
+    VoiceReply? reply;
+    String? errorMessage;
+
+    try {
+      reply = await _assistant.stopListening(shouldSpeak: false);
+      if (!_isCurrentGeneration(generation)) return;
+      if (reply == null) {
+        errorMessage =
+            'I could not understand the recording. Please try again.';
+      }
+    } on AiBridgeException catch (e) {
+      if (!_isCurrentGeneration(generation)) return;
+      errorMessage = e.message;
+    } catch (_) {
+      if (!_isCurrentGeneration(generation)) return;
+      errorMessage = 'Something went wrong. Please try again.';
+    }
+
+    if (errorMessage != null) {
+      _setError(errorMessage);
+      if (_continuousModeActive) {
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+        if (_isCurrentGeneration(generation) && _continuousModeActive) {
+          await _beginListenCycle();
+        }
+      }
+      return;
+    }
+
+    final resolved = reply!;
+    _lastTranscript = resolved.transcript;
+    _transition(VoiceLoopState.thinking);
+    if (!_isCurrentGeneration(generation)) return;
+
+    // Trigger setting changes (theme, language) before speaking
+    final settingAction =
+        resolved.settingAction ?? resolved.reply.settingAction;
+    if (settingAction != null && settingAction['setting'] != null) {
+      onSettingCommand?.call(
+        settingAction['setting'].toString(),
+        settingAction['value'],
+      );
+    }
+
+    // Trigger screen navigation immediately while audio begins
+    final navTarget = resolved.navTarget ?? resolved.reply.navTarget;
+    if (navTarget != null && navTarget.isNotEmpty) {
+      onNavigationCommand?.call(navTarget);
+    }
+
+    final responseText = resolved.reply.message.trim().isEmpty
+        ? 'I could not get a response. Please try again.'
+        : resolved.reply.message;
+    _lastResponse = responseText;
+
+    // Play inline pre-synthesized WAV immediately to avoid a second HTTP call
+    if (resolved.audioBytes != null && resolved.audioBytes!.isNotEmpty) {
+      await _speakPreloadedBytes(resolved.audioBytes!, generation: generation);
+    } else {
+      await _speakResponse(responseText, generation: generation);
+    }
+  }
+
+  // ── TTS ───────────────────────────────────────────────────────────
+  Future _speakPreloadedBytes(
+    Uint8List bytes, {
+    required int generation,
+  }) async {
+    if (!_isCurrentGeneration(generation)) return;
+    _transition(VoiceLoopState.speaking);
+    _resetBargeInTracking();
+    _startSpeakingTicker();
+    await _assistant.startBargeInMonitor();
+    _startAmplitudeMonitor(forBargein: true);
+    _assistant.onTtsComplete = () {
+      if (!_isCurrentGeneration(generation)) return;
+      if (_state != VoiceLoopState.speaking) return;
+      _onTtsCompleted(generation);
+    };
+    try {
+      await _assistant.playBytes(bytes);
+    } catch (error) {
+      _stopAmplitudeMonitor();
+      await _assistant.stopBargeInMonitor();
+      _assistant.onTtsComplete = null;
+      if (_isCurrentGeneration(generation)) {
+        _setError('Voice playback failed: $error');
+      }
+    }
+  }
+
+  Future _speakResponse(String text, {required int generation}) async {
+    if (!_isCurrentGeneration(generation)) return;
+    _transition(VoiceLoopState.speaking);
+    _resetBargeInTracking();
+    _startSpeakingTicker();
+    await _assistant.startBargeInMonitor();
+    _startAmplitudeMonitor(forBargein: true);
+    _assistant.onTtsComplete = () {
+      if (!_isCurrentGeneration(generation)) return;
+      if (_state != VoiceLoopState.speaking) return;
+      _onTtsCompleted(generation);
+    };
+    try {
+      await _assistant.speak(text);
+    } catch (error) {
+      _stopAmplitudeMonitor();
+      await _assistant.stopBargeInMonitor();
+      _assistant.onTtsComplete = null;
+      if (_isCurrentGeneration(generation)) {
+        _setError('Voice playback failed: $error');
+      }
+    }
+  }
+
+  void _onTtsCompleted(int generation) {
+    _stopSpeakingTicker();
+    _stopAmplitudeMonitor();
+    _assistant.stopBargeInMonitor();
+    _assistant.onTtsComplete = null;
+    if (!_isCurrentGeneration(generation)) return;
+    if (_state != VoiceLoopState.speaking) return;
+    notifyListeners();
+    if (_continuousModeActive) {
+      _beginListenCycle();
+    } else {
+      _transition(VoiceLoopState.idle);
+    }
+  }
+
+  // ── Barge-in ──────────────────────────────────────────────────────
+  Future _executeBargein() async {
+    if (_state != VoiceLoopState.speaking) return;
+    _stopAmplitudeMonitor();
+    _stopSpeakingTicker();
+    _assistant.onTtsComplete = null;
+    _incrementGeneration();
+    _transition(VoiceLoopState.interrupted);
+    await _assistant.stopPlayback(keepMicrophone: true);
+    await Future.delayed(
+      const Duration(milliseconds: VoiceLoopConfig.bargeInSettleMs),
+    );
+    if (!_continuousModeActive && _state == VoiceLoopState.interrupted) {
+      try {
+        await _assistant.stopBargeInMonitor();
+      } catch (error) {
+        debugPrint('Could not stop barge-in monitor: $error');
+      }
+      _transition(VoiceLoopState.idle);
+      return;
+    }
+    _resetTurnTracking();
+    try {
+      await _assistant.promoteBargeInToRecording();
+      _transition(VoiceLoopState.userSpeaking);
+      _startAmplitudeMonitor(forBargein: false);
+      _startMaxRecordingTimer();
+      return;
+    } catch (error) {
+      debugPrint('Could not promote barge-in recording: $error');
+    }
+    try {
+      await _assistant.stopBargeInMonitor();
+      await _assistant.startListening();
+    } catch (e) {
+      _setError('Microphone error after interrupt: $e');
+      return;
+    }
+    _transition(VoiceLoopState.userSpeaking);
+    _startAmplitudeMonitor(forBargein: false);
+    _startMaxRecordingTimer();
+  }
+
+  // ── Full stop ─────────────────────────────────────────────────────
+  Future _fullStop() async {
+    _incrementGeneration();
+    _stopAmplitudeMonitor();
+    _stopSpeakingTicker();
+    _maxRecordingTimer?.cancel();
+    _assistant.onTtsComplete = null;
+    await _assistant.stop();
+    await _assistant.cancelRecording();
+  }
+
+  // ── Timers ────────────────────────────────────────────────────────
+  void _startMaxRecordingTimer() {
+    _maxRecordingTimer?.cancel();
+    _maxRecordingTimer = Timer(
+      const Duration(milliseconds: VoiceLoopConfig.maxRecordingDurationMs),
+      () {
+        if (_state == VoiceLoopState.userSpeaking ||
+            _state == VoiceLoopState.listening) {
+          _submitRecording();
+        }
+      },
+    );
+  }
+
+  void _startSpeakingTicker() {
+    _speakingElapsedMs = 0;
+    _speakingTickTimer?.cancel();
+    _speakingTickTimer = Timer.periodic(
+      const Duration(milliseconds: VoiceLoopConfig.amplitudePollingIntervalMs),
+      (_) {
+        if (_state == VoiceLoopState.speaking) {
+          _speakingElapsedMs += VoiceLoopConfig.amplitudePollingIntervalMs;
+        } else {
+          _speakingTickTimer?.cancel();
+        }
+      },
+    );
+  }
+
+  void _stopSpeakingTicker() {
+    _speakingTickTimer?.cancel();
+    _speakingTickTimer = null;
+  }
+
+  // ── State transitions ─────────────────────────────────────────────
+  void _transition(VoiceLoopState next) {
+    if (_state == next) return;
+    _state = next;
+    if (next != VoiceLoopState.error) _lastError = null;
+    notifyListeners();
+  }
+
+  void _setError(String message) {
+    _lastError = message;
+    _transition(VoiceLoopState.error);
+  }
+
+  // ── Generation / race-condition protection ────────────────────────
+  void _incrementGeneration() {
+    _currentGeneration++;
+  }
+
+  bool _isCurrentGeneration(int generation) => generation == _currentGeneration;
+  // ── Reset helpers ─────────────────────────────────────────────────
+  void _resetCalibration() {
+    _smoothedAmplitudeDb = VoiceLoopConfig.waveformFloorDb;
+    _baselineDb = VoiceLoopConfig.waveformFloorDb;
+    _baselineSamplesCollected = 0;
+    _baselineAccumulator = 0.0;
+    _silenceConsecutiveMs = 0;
+    _recordingElapsedMs = 0;
+    _speechHasStarted = false;
+  }
+
+  void _resetTurnTracking() {
+    _smoothedAmplitudeDb = VoiceLoopConfig.waveformFloorDb;
+    _silenceConsecutiveMs = 0;
+    _recordingElapsedMs = 0;
+    _speechHasStarted = false;
+  }
+
+  void _resetBargeInTracking() {
+    _bargeInConfirmationCount = 0;
+    _speakingElapsedMs = 0;
+  }
+
+  double _ema(double previous, double current) =>
+      VoiceLoopConfig.amplitudeEmaAlpha * current +
+      (1.0 - VoiceLoopConfig.amplitudeEmaAlpha) * previous;
+  @override
+  Future dispose() async {
+    await _fullStop();
+    super.dispose();
+  }
+
+  // ── Test helpers ──────────────────────────────────────────────────
+  @visibleForTesting
+  double get baselineDb => _baselineDb;
+  @visibleForTesting
+  int get baselineSamplesCollected => _baselineSamplesCollected;
+  @visibleForTesting
+  int get silenceConsecutiveMs => _silenceConsecutiveMs;
+  @visibleForTesting
+  bool get speechHasStarted => _speechHasStarted;
+  @visibleForTesting
+  int get currentGeneration => _currentGeneration;
+  @visibleForTesting
+  int get bargeInConfirmationCount => _bargeInConfirmationCount;
+  @visibleForTesting
+  void injectAmplitudeSample(double db) => _onAmplitudeListenMode(db);
+  @visibleForTesting
+  void injectBargeinSample(double db) => _onAmplitudeBargeinMode(db);
+  @visibleForTesting
+  void forceState(VoiceLoopState s) => _transition(s);
+  @visibleForTesting
+  void forceSpeakingElapsed(int ms) => _speakingElapsedMs = ms;
+  @visibleForTesting
+  void forceRecordingElapsed(int ms) => _recordingElapsedMs = ms;
+  @visibleForTesting
+  void forceBaselineEstablished(double db) {
+    _baselineDb = db;
+    _baselineSamplesCollected = VoiceLoopConfig.baselineSampleCount;
+  }
+}
 
 class VoiceAssistantScreen extends StatefulWidget {
   const VoiceAssistantScreen({super.key});
@@ -36,782 +1107,72 @@ class VoiceAssistantScreen extends StatefulWidget {
 }
 
 class _VoiceAssistantScreenState extends State<VoiceAssistantScreen> {
-  final TextEditingController _promptController = TextEditingController();
-  final ScrollController _scrollController = ScrollController();
+  final VoiceAssistant _assistant = VoiceAssistant.instance;
+  String _transcript = '';
+  String _response = '';
+  bool _isProcessing = false;
 
-  final List<_ChatEntry> _conversation = [
-    const _ChatEntry(
-      isUser: false,
-      text:
-          'Akwaaba! Me yɛ Kofi. Mɛboa wo wɔ nnɔbaeɛ, gua boɔ, adetɔfo, '
-          'transport ne orders ho. Ka me asɛm.',
-    ),
-  ];
-
-  bool _busy = false; // used for text-send path only
-  String _language = 'en-GH';
-
-  // Manual-mode recording timeout (unchanged from original behaviour).
-  Timer? _manualRecordingTimeout;
-
-  VoiceAssistant get _assistant => VoiceAssistant.instance;
-
-  // ── Lifecycle ─────────────────────────────────────────────────────────────
-
-  @override
-  void initState() {
-    super.initState();
-    _loadVoicePreferences();
-  }
-
-  @override
-  void dispose() {
-    _manualRecordingTimeout?.cancel();
-    _promptController.dispose();
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  // ── Preferences ───────────────────────────────────────────────────────────
-
-  Future<void> _loadVoicePreferences() async {
-    await _assistant.loadPreferences();
-    if (!mounted) return;
-    final preferred = {'en-GH', 'tw'}.contains(_assistant.selectedLanguage)
-        ? _assistant.selectedLanguage
-        : 'en-GH';
-    setState(() => _language = preferred);
-    await _assistant.setLanguage(preferred);
-  }
-
-  // ── Text chat (unchanged from original) ───────────────────────────────────
-
-  Future<void> _ask({String? forcedText}) async {
-    final prompt = (forcedText ?? _promptController.text).trim();
-    if (prompt.isEmpty || _busy) return;
-    _promptController.clear();
-    setState(() {
-      _busy = true;
-      _conversation.add(_ChatEntry(isUser: true, text: prompt));
-    });
-    _scrollToBottom();
-
-    final shouldSpeak = _assistant.voicePrefs.shouldAutoSpeak;
-    final answer = await _assistant.askText(prompt, shouldSpeak: shouldSpeak);
-
-    if (!mounted) return;
-    setState(() {
-      _conversation.add(
-        _ChatEntry(
-          isUser: false,
-          text: answer.isEmpty
-              ? 'I could not get a response. Please try again.'
-              : answer,
-        ),
-      );
-      _busy = false;
-    });
-    _scrollToBottom();
-  }
-
-  // ── Manual recording (push-to-talk — unchanged from original) ─────────────
-
-  Future<void> _toggleManualRecording() async {
-    final loop = context.read<VoiceLoopController>();
-
-    // If continuous mode is running, delegate to the loop controller instead.
-    if (loop.isContinuousModeActive) {
-      if (loop.state == VoiceLoopState.speaking) {
-        await loop.interrupt();
-      }
-      return;
-    }
-
-    if (_busy) return;
-
-    if (_assistant.isRecording) {
-      // Stop and submit.
-      _manualRecordingTimeout?.cancel();
-      setState(() => _busy = true);
-
-      VoiceReply? reply;
-      String? errorMessage;
-      try {
-        final shouldSpeak = _assistant.voicePrefs.shouldAutoSpeak;
-        reply = await _assistant.stopListening(shouldSpeak: shouldSpeak);
-      } catch (e) {
-        errorMessage = e.toString();
-      }
-
-      if (!mounted) return;
-      setState(() {
-        if (errorMessage != null) {
-          _conversation.add(_ChatEntry(isUser: false, text: errorMessage));
-        } else if (reply != null) {
-          if (reply.transcript.trim().isNotEmpty) {
-            _conversation.add(_ChatEntry(isUser: true, text: reply.transcript));
-          }
-          _conversation.add(
-            _ChatEntry(isUser: false, text: reply.reply.message),
-          );
-        } else {
-          _conversation.add(
-            const _ChatEntry(
-              isUser: false,
-              text: 'I could not understand that recording. Please try again.',
-            ),
-          );
-        }
-        _busy = false;
-      });
-      _scrollToBottom();
-      return;
-    }
-
-    // Start recording.
-    try {
+  Future<void> _toggleRecording() async {
+    if (_isProcessing) return;
+    if (!_assistant.isRecording) {
       await _assistant.startListening();
-      _manualRecordingTimeout?.cancel();
-      _manualRecordingTimeout = Timer(const Duration(seconds: 30), () {
-        if (mounted && _assistant.isRecording) _toggleManualRecording();
-      });
       if (mounted) setState(() {});
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(e.toString())));
-      }
-    }
-  }
-
-  Future<void> _cancelManualRecording() async {
-    _manualRecordingTimeout?.cancel();
-    await _assistant.cancelRecording();
-    if (mounted) setState(() {});
-  }
-
-  // ── Continuous mode ───────────────────────────────────────────────────────
-
-  Future<void> _toggleContinuousMode() async {
-    final loop = context.read<VoiceLoopController>();
-    if (loop.isContinuousModeActive) {
-      await loop.stopContinuousMode();
-      // Persist preference.
-      await _assistant.savePreferences(
-        _assistant.voicePrefs.copyWith(continuousMode: false),
-      );
-    } else {
-      // Enable continuous mode — implies autoSpeak so the loop can work.
-      await _assistant.savePreferences(
-        _assistant.voicePrefs.copyWith(continuousMode: true, autoSpeak: true),
-      );
-      await loop.startContinuousMode();
-    }
-  }
-
-  // ── Language picker (unchanged from original) ─────────────────────────────
-
-  Future<void> _changeLanguage() async {
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            const ListTile(
-              title: Text(
-                'Kofi language',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: Text('Choose Twi or English for Kofi voice.'),
-            ),
-            ...gHarvestLanguages
-                .where(
-                  (language) =>
-                      language.code == 'en-GH' || language.code == 'tw',
-                )
-                .map(
-                  (language) => ListTile(
-                    title: Text(language.name),
-                    subtitle: Text(
-                      language.voiceReady
-                          ? '${language.nativeName} • Ghanaian voice ready'
-                          : '${language.nativeName} • voice pack pending',
-                    ),
-                    trailing: _language == language.code
-                        ? const Icon(Icons.check)
-                        : null,
-                    onTap: () => Navigator.pop(context, language.code),
-                  ),
-                ),
-          ],
-        ),
-      ),
-    );
-    if (selected == null) return;
-    setState(() => _language = selected);
-    await _assistant.setLanguage(selected);
-    await _assistant.savePreferences(
-      _assistant.voicePrefs.copyWith(defaultLanguage: selected),
-    );
-  }
-
-  // ── Conversation listener (picks up loop controller turns) ────────────────
-
-  /// Called by the Consumer whenever the loop controller changes state.
-  /// Appends transcripts and responses to the chat list.
-  void _onLoopStateChanged(VoiceLoopController loop, VoiceLoopState prev) {
-    // When the controller moves from processingSTT → thinking, the transcript
-    // is available.
-    if (prev == VoiceLoopState.processingSTT &&
-        loop.state == VoiceLoopState.thinking) {
-      final transcript = loop.lastTranscript;
-      if (transcript != null && transcript.trim().isNotEmpty) {
-        setState(() {
-          _conversation.add(_ChatEntry(isUser: true, text: transcript.trim()));
-        });
-        _scrollToBottom();
-      }
+      return;
     }
 
-    // When the controller moves to speaking, the response is available.
-    if (loop.state == VoiceLoopState.speaking) {
-      final response = loop.lastResponse;
-      if (response != null && response.trim().isNotEmpty) {
-        // Avoid duplicate if already appended.
-        final lastKofi = _conversation.lastWhere(
-          (e) => !e.isUser,
-          orElse: () => const _ChatEntry(isUser: false, text: ''),
-        );
-        if (lastKofi.text != response.trim()) {
-          setState(() {
-            _conversation.add(_ChatEntry(isUser: false, text: response.trim()));
-          });
-          _scrollToBottom();
-        }
-      }
-    }
-  }
-
-  // ── Scroll helper ─────────────────────────────────────────────────────────
-
-  void _scrollToBottom() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-        );
-      }
-    });
-  }
-
-  // ── Build ─────────────────────────────────────────────────────────────────
-
-  @override
-  Widget build(BuildContext context) {
-    return Consumer<VoiceLoopController>(
-      builder: (context, loop, _) {
-        return _VoiceAssistantView(
-          conversation: _conversation,
-          scrollController: _scrollController,
-          promptController: _promptController,
-          busy: _busy,
-          language: _language,
-          loop: loop,
-          assistant: _assistant,
-          onAsk: _ask,
-          onToggleManualRecording: _toggleManualRecording,
-          onCancelManualRecording: _cancelManualRecording,
-          onToggleContinuousMode: _toggleContinuousMode,
-          onChangeLanguage: _changeLanguage,
-          onLoopStateChanged: _onLoopStateChanged,
-        );
-      },
-    );
-  }
-}
-
-// ═══════════════════════════════════════════════════════════════════
-//  Stateless view — keeps build logic separated from state logic
-// ═══════════════════════════════════════════════════════════════════
-
-class _VoiceAssistantView extends StatefulWidget {
-  const _VoiceAssistantView({
-    required this.conversation,
-    required this.scrollController,
-    required this.promptController,
-    required this.busy,
-    required this.language,
-    required this.loop,
-    required this.assistant,
-    required this.onAsk,
-    required this.onToggleManualRecording,
-    required this.onCancelManualRecording,
-    required this.onToggleContinuousMode,
-    required this.onChangeLanguage,
-    required this.onLoopStateChanged,
-  });
-
-  final List<_ChatEntry> conversation;
-  final ScrollController scrollController;
-  final TextEditingController promptController;
-  final bool busy;
-  final String language;
-  final VoiceLoopController loop;
-  final VoiceAssistant assistant;
-  final VoidCallback onAsk;
-  final VoidCallback onToggleManualRecording;
-  final VoidCallback onCancelManualRecording;
-  final VoidCallback onToggleContinuousMode;
-  final VoidCallback onChangeLanguage;
-  final void Function(VoiceLoopController, VoiceLoopState) onLoopStateChanged;
-
-  @override
-  State<_VoiceAssistantView> createState() => _VoiceAssistantViewState();
-}
-
-class _VoiceAssistantViewState extends State<_VoiceAssistantView> {
-  VoiceLoopState _prevLoopState = VoiceLoopState.idle;
-
-  Future<void> _playResponse(String text) async {
+    setState(() => _isProcessing = true);
     try {
-      await VoiceAssistant.instance.speak(text);
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Kofi could not play this response: $error')),
-      );
-    }
-  }
-
-  @override
-  void didUpdateWidget(_VoiceAssistantView old) {
-    super.didUpdateWidget(old);
-    if (widget.loop.state != _prevLoopState) {
-      widget.onLoopStateChanged(widget.loop, _prevLoopState);
-      _prevLoopState = widget.loop.state;
+      final result = await _assistant.stopListening(shouldSpeak: true);
+      if (!mounted || result == null) return;
+      setState(() {
+        _transcript = result.transcript;
+        _response = result.reply.message;
+      });
+    } finally {
+      if (mounted) setState(() => _isProcessing = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final loop = widget.loop;
-    final assistant = widget.assistant;
-    final isRecordingManually =
-        assistant.isRecording && !loop.isContinuousModeActive;
-    final isContinuous = loop.isContinuousModeActive;
-    final loopState = loop.state;
-
-    // Mic button behaviour depends on mode.
-    final micActive =
-        isRecordingManually ||
-        loopState == VoiceLoopState.listening ||
-        loopState == VoiceLoopState.userSpeaking ||
-        loopState == VoiceLoopState.calibrating;
-
-    final kofiSpeaking = loopState == VoiceLoopState.speaking;
-
-    // Show waveform panel whenever the loop is active or manually recording.
-    final showWaveform =
-        isContinuous || isRecordingManually || loopState != VoiceLoopState.idle;
-
     return Scaffold(
-      appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      appBar: AppBar(title: const Text('Talk to Kofi')),
+      body: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Kofi'),
-            Text(
-              'GHarvest AI',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w400),
-            ),
-          ],
-        ),
-        backgroundColor: AppColors.primary,
-        actions: [
-          // Continuous mode toggle.
-          Tooltip(
-            message: isContinuous
-                ? 'Stop continuous conversation'
-                : 'Start continuous conversation',
-            child: IconButton(
-              onPressed: widget.onToggleContinuousMode,
-              icon: Icon(
-                isContinuous
-                    ? Icons.record_voice_over
-                    : Icons.voice_over_off_outlined,
-              ),
-              color: isContinuous ? AppColors.accent : Colors.white,
-            ),
-          ),
-          IconButton(
-            onPressed: widget.onChangeLanguage,
-            icon: const Icon(Icons.language),
-            tooltip: 'Language',
-          ),
-          IconButton(
-            onPressed: assistant.toggleMute,
-            icon: Icon(
-              assistant.muted
-                  ? Icons.volume_off_outlined
-                  : Icons.volume_up_outlined,
-            ),
-            tooltip: assistant.muted ? 'Unmute' : 'Mute',
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // ── Waveform / status panel ─────────────────────────────────
-          AnimatedSize(
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeInOut,
-            child: showWaveform
-                ? _buildVoicePanel(context, loop, loopState, kofiSpeaking)
-                : const SizedBox.shrink(),
-          ),
-
-          // ── Chat bubble list ────────────────────────────────────────
-          Expanded(
-            child: ListView.builder(
-              controller: widget.scrollController,
-              padding: const EdgeInsets.all(16),
-              itemCount: widget.conversation.length,
-              itemBuilder: (context, index) {
-                final item = widget.conversation[index];
-                return _buildBubble(context, item, assistant);
-              },
-            ),
-          ),
-
-          // ── Thinking / processing indicator ────────────────────────
-          if (widget.busy ||
-              loopState == VoiceLoopState.processingSTT ||
-              loopState == VoiceLoopState.thinking)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 4),
-              child: _ThinkingIndicator(),
-            ),
-
-          // ── Input bar ───────────────────────────────────────────────
-          _buildInputBar(
-            context,
-            isRecordingManually: isRecordingManually,
-            micActive: micActive,
-            kofiSpeaking: kofiSpeaking,
-            isContinuous: isContinuous,
-            loop: loop,
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Voice panel ───────────────────────────────────────────────────────────
-
-  Widget _buildVoicePanel(
-    BuildContext context,
-    VoiceLoopController loop,
-    VoiceLoopState loopState,
-    bool kofiSpeaking,
-  ) {
-    final isContinuous = loop.isContinuousModeActive;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        border: Border(
-          bottom: BorderSide(color: Theme.of(context).dividerColor, width: 0.5),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          VoiceWaveform(
-            amplitudeDb: loop.currentAmplitudeDb,
-            state: loopState,
-            height: 72,
-            showLabel: true,
-          ),
-          if (isContinuous && kofiSpeaking) ...[
-            const SizedBox(height: 6),
-            TextButton.icon(
-              onPressed: () => loop.interrupt(),
-              icon: const Icon(Icons.front_hand_outlined, size: 16),
-              label: const Text('Interrupt Kofi'),
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.accent,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                textStyle: const TextStyle(fontSize: 12),
-              ),
-            ),
-          ],
-          if (loop.state == VoiceLoopState.error && loop.lastError != null) ...[
-            const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(
-                  Icons.warning_amber_rounded,
-                  size: 14,
-                  color: Colors.redAccent,
-                ),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    loop.lastError!,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Colors.redAccent,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                TextButton(
-                  onPressed: loop.retryAfterError,
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    textStyle: const TextStyle(fontSize: 11),
-                  ),
-                  child: const Text('Retry'),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  // ── Chat bubble ───────────────────────────────────────────────────────────
-
-  Widget _buildBubble(
-    BuildContext context,
-    _ChatEntry item,
-    VoiceAssistant assistant,
-  ) {
-    return Align(
-      alignment: item.isUser ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.80,
-        ),
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
-        decoration: BoxDecoration(
-          color: item.isUser
-              ? AppColors.primary
-              : Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(17),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                item.text,
-                style: TextStyle(
-                  color: item.isUser ? Colors.white : null,
-                  height: 1.35,
-                ),
-              ),
-            ),
-            if (!item.isUser && assistant.voicePrefs.manualReplayEnabled)
-              Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: IconButton(
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => _playResponse(item.text),
-                  icon: const Icon(Icons.volume_up_rounded, size: 18),
-                  tooltip: 'Play response audio',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ── Input bar ─────────────────────────────────────────────────────────────
-
-  Widget _buildInputBar(
-    BuildContext context, {
-    required bool isRecordingManually,
-    required bool micActive,
-    required bool kofiSpeaking,
-    required bool isContinuous,
-    required VoiceLoopController loop,
-  }) {
-    final inputDisabled =
-        widget.busy ||
-        loop.state == VoiceLoopState.processingSTT ||
-        loop.state == VoiceLoopState.thinking;
-
-    // Mic button:
-    //  • In continuous mode while speaking → barge-in (interrupt) button
-    //  • In continuous mode otherwise → no-op (loop manages mic)
-    //  • In manual mode → push-to-talk toggle
-    IconData micIcon;
-    Color? micColor;
-    String micTooltip;
-    VoidCallback? micAction;
-
-    if (isContinuous && kofiSpeaking) {
-      micIcon = Icons.front_hand_outlined;
-      micColor = AppColors.accent;
-      micTooltip = 'Interrupt Kofi';
-      micAction = () => loop.interrupt();
-    } else if (isContinuous) {
-      // Mic is managed by the loop; show status icon but disable manual tap
-      // unless it's an error state where user might want to restart.
-      if (loop.state == VoiceLoopState.error) {
-        micIcon = Icons.refresh_rounded;
-        micColor = Colors.redAccent;
-        micTooltip = 'Retry';
-        micAction = loop.retryAfterError;
-      } else {
-        micIcon = micActive ? Icons.graphic_eq_rounded : Icons.mic_none_rounded;
-        micColor = micActive ? AppColors.primary : null;
-        micTooltip = 'Continuous mode active';
-        micAction = null; // disabled in continuous mode
-      }
-    } else {
-      // Manual mode.
-      micIcon = isRecordingManually ? Icons.stop_rounded : Icons.mic_rounded;
-      micColor = isRecordingManually ? Colors.red : null;
-      micTooltip = isRecordingManually ? 'Stop recording' : 'Speak';
-      micAction = inputDisabled ? null : widget.onToggleManualRecording;
-    }
-
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            // Text input.
             Expanded(
-              child: TextField(
-                controller: widget.promptController,
-                enabled: !inputDisabled && !isContinuous,
-                minLines: 1,
-                maxLines: 4,
-                onSubmitted: (_) => widget.onAsk(),
-                decoration: InputDecoration(
-                  hintText: isContinuous
-                      ? 'Continuous mode active…'
-                      : 'Ask Kofi…',
+              child: Center(
+                child: Text(
+                  _response.isEmpty
+                      ? 'Ask Kofi about crops, prices, or transport.'
+                      : _response,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-
-            // Cancel button (manual recording only).
-            if (isRecordingManually)
-              IconButton(
-                onPressed: widget.onCancelManualRecording,
-                icon: const Icon(Icons.close_rounded),
-                tooltip: 'Cancel recording',
+            if (_transcript.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Text('You said: $_transcript'),
               ),
-
-            // Mic / barge-in button.
-            IconButton.filled(
-              onPressed: micAction,
-              icon: Icon(micIcon),
-              tooltip: micTooltip,
-              style: IconButton.styleFrom(
-                backgroundColor:
-                    micColor ?? Theme.of(context).colorScheme.primary,
-                foregroundColor: Colors.white,
+            FilledButton.icon(
+              onPressed: _isProcessing ? null : _toggleRecording,
+              icon: Icon(
+                _isProcessing
+                    ? Icons.hourglass_top
+                    : _assistant.isRecording
+                    ? Icons.stop
+                    : Icons.mic,
               ),
-            ),
-
-            const SizedBox(width: 4),
-
-            // Send button (disabled in continuous mode).
-            if (!isContinuous)
-              IconButton.filledTonal(
-                onPressed: inputDisabled ? null : widget.onAsk,
-                icon: const Icon(Icons.send_rounded),
-                tooltip: 'Send',
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ═══════════════════════════════════════════════════════════════════
-//  Thinking indicator
-// ═══════════════════════════════════════════════════════════════════
-
-class _ThinkingIndicator extends StatefulWidget {
-  const _ThinkingIndicator();
-
-  @override
-  State<_ThinkingIndicator> createState() => _ThinkingIndicatorState();
-}
-
-class _ThinkingIndicatorState extends State<_ThinkingIndicator>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _ctrl;
-  late Animation<double> _fade;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 700),
-    )..repeat(reverse: true);
-    _fade = CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut);
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: _fade,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.more_horiz_rounded,
-              size: 18,
-              color: Theme.of(
-                context,
-              ).colorScheme.primary.withValues(alpha: 0.7),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              'Kofi is working…',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: 0.6),
+              label: Text(
+                _isProcessing
+                    ? 'Thinking…'
+                    : _assistant.isRecording
+                    ? 'Stop listening'
+                    : 'Start talking',
               ),
             ),
           ],
@@ -819,14 +1180,4 @@ class _ThinkingIndicatorState extends State<_ThinkingIndicator>
       ),
     );
   }
-}
-
-// ═══════════════════════════════════════════════════════════════════
-//  Data model
-// ═══════════════════════════════════════════════════════════════════
-
-class _ChatEntry {
-  const _ChatEntry({required this.isUser, required this.text});
-  final bool isUser;
-  final String text;
 }

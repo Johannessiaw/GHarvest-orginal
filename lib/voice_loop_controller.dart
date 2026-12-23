@@ -85,6 +85,9 @@ class VoiceLoopController extends ChangeNotifier {
 
   final VoiceAssistantBase _assistant;
 
+  FutureOr<void> Function(String navTarget)? onNavigationCommand;
+  FutureOr<void> Function(String setting, dynamic value)? onSettingCommand;
+
   // ── Public state ──────────────────────────────────────────────────
 
   VoiceLoopState get state => _state;
@@ -380,7 +383,8 @@ class VoiceLoopController extends ChangeNotifier {
       if (!_isCurrentGeneration(generation)) return; // stale — discard
 
       if (reply == null) {
-        errorMessage = 'I could not understand the recording. Please try again.';
+        errorMessage =
+            'I could not understand the recording. Please try again.';
       }
     } on AiBridgeException catch (e) {
       if (!_isCurrentGeneration(generation)) return;
@@ -409,6 +413,14 @@ class VoiceLoopController extends ChangeNotifier {
     _transition(VoiceLoopState.thinking);
 
     if (!_isCurrentGeneration(generation)) return;
+    final settingAction = reply.settingAction ?? reply.reply.settingAction;
+    if (settingAction case {'setting': final setting}) {
+      await onSettingCommand?.call(setting.toString(), settingAction['value']);
+    }
+    final navTarget = reply.navTarget ?? reply.reply.navTarget;
+    if (navTarget != null && navTarget.isNotEmpty) {
+      await onNavigationCommand?.call(navTarget);
+    }
 
     final responseText = reply.reply.message.trim().isEmpty
         ? 'I could not get a response. Please try again.'
@@ -421,10 +433,7 @@ class VoiceLoopController extends ChangeNotifier {
 
   // ── TTS ───────────────────────────────────────────────────────────
 
-  Future<void> _speakResponse(
-    String text, {
-    required int generation,
-  }) async {
+  Future<void> _speakResponse(String text, {required int generation}) async {
     if (!_isCurrentGeneration(generation)) return;
 
     _transition(VoiceLoopState.speaking);
@@ -570,9 +579,7 @@ class VoiceLoopController extends ChangeNotifier {
     _speakingElapsedMs = 0;
     _speakingTickTimer?.cancel();
     _speakingTickTimer = Timer.periodic(
-      const Duration(
-        milliseconds: VoiceLoopConfig.amplitudePollingIntervalMs,
-      ),
+      const Duration(milliseconds: VoiceLoopConfig.amplitudePollingIntervalMs),
       (_) {
         if (_state == VoiceLoopState.speaking) {
           _speakingElapsedMs += VoiceLoopConfig.amplitudePollingIntervalMs;
@@ -610,8 +617,7 @@ class VoiceLoopController extends ChangeNotifier {
     _currentGeneration++;
   }
 
-  bool _isCurrentGeneration(int generation) =>
-      generation == _currentGeneration;
+  bool _isCurrentGeneration(int generation) => generation == _currentGeneration;
 
   // ── Reset helpers ─────────────────────────────────────────────────
 
