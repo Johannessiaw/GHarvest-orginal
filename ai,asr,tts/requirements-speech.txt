@@ -1,8 +1,0 @@
-faster-whisper
-huggingface_hub
-librosa
-numpy
-onnxruntime
-scipy
-soundfile
-transformers

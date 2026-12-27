@@ -1,61 +1,42 @@
 # GHarvest
 
-Farmer-facing Ghana marketplace and logistics app.
+GHarvest is a React + TypeScript + Vite web application rewritten from the original Flutter project. It provides a Ghanaian farm marketplace, community feed, logistics map, identity verification workflow, and staff operations workspace.
 
-## Core features
+## Features
 
-Marketplace browsing and selling, cart and order flow, farm/profile verification,
-transport discovery and maps, weather, community/activity tools, and local image
-assets.
+- **Onboarding & Authentication**: Splash carousel and sign-in flows (guest skip, mobile phone code flow, Google email entry, account creation, and staff console access).
+- **Home & Community Feed**: Quick actions, trending produce prices, crop disease outbreak advisories, field update clips, post composer with photo uploads, emoji reactions, and threaded comments.
+- **Marketplace**: Landing screen, food & service categories, search & filterable catalog, produce detail with farm trace map, cart with 4.5% GHarvest fee, local checkout (Payment pending), order history, and sell listing form with map pin picker.
+- **Transport & Maps**: Interactive OpenStreetMap/Leaflet routing map across Ghana, 9 transport types with fare estimates, GPS pickup with Accra fallback, driver online toggle, and vehicle registration flow.
+- **Profile & Verification**: Avatar photo upload, account details, 5-step Ghanaian ID verification submission, device-local demo conversations, and theme/notification/location settings.
+- **Staff Workspace**: KPI overview dashboard with 7-day sparkline, Ghana listings map, produce distribution chart, content composers, moderation tools, verification review queue, market buyer/seller assist drafts, and transport registration review.
 
-## Standalone data policy
+## Standalone Local Mode
 
-The marketplace starts with an initial local catalogue and supports browsing,
-selling, cart checkout, and durable local order history. In the standalone
-Flutter flow, choosing a payment method only records it on a local order; it
-does not request or charge a payment. Orders remain **Payment pending**. Real
-payment processing requires a connected payment integration.
+All data (sessions, user directory, listings, cart, orders, posts, notifications, chats, verification submissions, and transport registrations) is persisted in `localStorage`. Real payment charging, live driver dispatch, remote password resets, weather APIs, and the Kofi voice sidecar are not connected in standalone mode.
 
-GPS is real when device permission/service is available. Otherwise the transport
-map explicitly shows that it is using the Accra fallback.
+## Development
 
-## Staff access
+```bash
+npm install
+npm run dev
+```
 
-Staff credentials are not hard-coded into the source. Configure
-`GHARVEST_STAFF_ID` and `GHARVEST_STAFF_PASSWORD` with `--dart-define` for local
-staff testing. Production staff authentication should be supplied by the real
-GHarvest identity backend.
+Build for production:
 
-The staff workspace is organized into Home, Profile, Market, Transport, and
-Settings. In standalone mode, staff posts and marketplace moderation changes
-are stored on the current device; staff-authored produce highlights, outbreak
-alerts, and community lessons appear in that device's user feed. Cross-user
-identity review, transport dispatch/live driver tracking, and user password
-resets require authenticated staff APIs and are not available from local
-storage.
+```bash
+npm run build
+```
 
-## Run and build
+Type-check:
 
-- On Windows, run `scripts\start_gharvest.cmd`. It starts the Flutter web app
-  even when the optional backend is not configured.
-- To build an installable Android package, run `flutter build apk --release`.
-  The APK is written to `build\app\outputs\flutter-apk\app-release.apk`.
-- For Google Play submission, run `flutter build appbundle --release`; the
-  `.aab` output is for store distribution and is not directly installable like
-  an APK.
+```bash
+npm run lint
+```
 
-## Backend
+## Optional Environment Variables
 
-The FastAPI service provides marketplace, order, transport, weather, and
-payment endpoints. See [backend/README.md](./backend/README.md) for setup and
-configuration.
-
-The Kofi Twi-first AI, ASR, and TTS service is also included in the backend
-Compose stack. Start it with `docker compose up --build` from `backend/`.
-Android emulators use the default AI URL; for a physical device or deployment,
-set `GHARVEST_AI_URL` at Flutter build time to the reachable service URL ending
-in port `3001`, for example
-`--dart-define=GHARVEST_AI_URL=http://192.168.1.20:3001`. Do not use the web
-test UI; the native Flutter app includes text chat, microphone capture, and
-spoken Twi replies. The unauthenticated Kofi API binds to localhost by default;
-do not expose it directly to the public internet.
+See `.env.example`:
+- `VITE_GHARVEST_STAFF_ID` — overrides the default local staff ID (`GHARVEST-STAFF`).
+- `VITE_GHARVEST_STAFF_PASSWORD` — overrides the default local staff password.
+- `VITE_GHARVEST_AI_URL` — optional URL for an external Kofi voice service sidecar.
