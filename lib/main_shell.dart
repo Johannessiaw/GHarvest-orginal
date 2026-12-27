@@ -14,6 +14,7 @@ import 'package:gharvest/models/community_models.dart';
 import 'package:gharvest/models/verification_models.dart';
 import 'package:gharvest/notification_screen.dart';
 import 'package:gharvest/screens/activity/settings_screen.dart';
+import 'package:gharvest/screens/kofi_voice_screen.dart';
 import 'package:gharvest/screens/profile/verification_flow_screen.dart';
 import 'package:gharvest/screens/transport/map_explorer_screen.dart';
 import 'package:gharvest/services/staff_operations_service.dart';
@@ -281,6 +282,39 @@ class _MainShellScreenState extends State<MainShellScreen> {
     ).push(MaterialPageRoute(builder: (_) => const NotificationScreen()));
   }
 
+  String get _currentScreenName => switch (_selectedIndex) {
+    1 => 'Profile',
+    2 => 'Market',
+    3 => 'Map',
+    4 => 'Activity',
+    _ => 'Home',
+  };
+
+  void openKofi() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => KofiVoiceScreen(
+          screenName: _currentScreenName,
+          onNavigate: _navigateFromKofi,
+        ),
+      ),
+    );
+  }
+
+  void _navigateFromKofi(String target) {
+    final index = switch (target) {
+      'home' => 0,
+      'profile' => 1,
+      'market' || 'sell' => 2,
+      'map' || 'transport' => 3,
+      'settings' => 4,
+      _ => -1,
+    };
+    if (index < 0) return;
+    Navigator.of(context).pop();
+    _onTabSelected(index);
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = context.watch<ThemeController>().isDark;
@@ -306,6 +340,13 @@ class _MainShellScreenState extends State<MainShellScreen> {
               ],
             ),
       body: IndexedStack(index: _selectedIndex, children: _pages),
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'talk_to_kofi',
+        onPressed: openKofi,
+        icon: const Icon(Icons.record_voice_over),
+        label: const Text('Talk to Kofi'),
+      ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
       bottomNavigationBar: Padding(
         padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
         child: ClipRRect(

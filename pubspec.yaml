@@ -47,6 +47,8 @@ dependencies:
   model_viewer_plus: ^1.10.0
   flutter_map_cache: ^2.1.2
   dio_cache_interceptor: ^4.1.0
+  audioplayers: ^6.5.1
+  record: ^6.1.2
 
 dev_dependencies:
   flutter_test:

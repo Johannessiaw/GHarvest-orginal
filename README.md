@@ -49,3 +49,13 @@ storage.
 The FastAPI service provides marketplace, order, transport, weather, and
 payment endpoints. See [backend/README.md](./backend/README.md) for setup and
 configuration.
+
+The Kofi Twi-first AI, ASR, and TTS service is also included in the backend
+Compose stack. Start it with `docker compose up --build` from `backend/`.
+Android emulators use the default AI URL; for a physical device or deployment,
+set `GHARVEST_AI_URL` at Flutter build time to the reachable service URL ending
+in port `3001`, for example
+`--dart-define=GHARVEST_AI_URL=http://192.168.1.20:3001`. Do not use the web
+test UI; the native Flutter app includes text chat, microphone capture, and
+spoken Twi replies. The unauthenticated Kofi API binds to localhost by default;
+do not expose it directly to the public internet.

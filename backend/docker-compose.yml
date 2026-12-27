@@ -1,4 +1,16 @@
 services:
+  kofi-ai:
+    build:
+      context: ../ai,asr,tts
+      dockerfile: Dockerfile
+    environment:
+      PORT: "3001"
+      PYTHON_EXECUTABLE: /usr/bin/python3
+      WARMUP_ON_START: ${KOFI_WARMUP_ON_START:-true}
+      KASA_ASR_REPO: ${KASA_ASR_REPO:-JOHANNES02/kasaASR-mobile-tiny}
+      KASA_TTS_REPO: ${KASA_TTS_REPO:-Johannes2020/kasaTTS-mobile}
+    ports:
+      - "${KOFI_BIND_ADDRESS:-127.0.0.1}:3001:3001"
   api:
     build: .
     env_file:

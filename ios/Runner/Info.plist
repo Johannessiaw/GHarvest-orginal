@@ -49,6 +49,15 @@
 	<string>GHarvest uses your live location to show nearby riders, farms, and road routes across Ghana.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>GHarvest uses the camera to capture your profile photo, produce photos, and transport plate/vehicle photos.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>GHarvest uses your microphone so you can speak with Kofi, the Twi-first farm assistant.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>GHarvest connects to its local backend and Kofi voice service on your network.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>GHarvest lets you upload produce, profile, and vehicle photos from your gallery.</string>
 </dict>

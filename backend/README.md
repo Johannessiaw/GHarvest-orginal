@@ -17,6 +17,16 @@ database, and integration status. Connect the Flutter app with
 Android emulators use `http://10.0.2.2:8000`; a physical phone needs the
 computer's LAN address.
 
+The same Compose stack starts Kofi's AI, ASR, and TTS service on port `3001`.
+It downloads and warms the configured speech models on first startup. The
+Flutter app defaults to the Android emulator address `http://10.0.2.2:3001`;
+for physical devices or deployments, configure
+`--dart-define=GHARVEST_AI_URL=http://<reachable-host>:3001`. Twi (`tw`) is the
+default conversation and speech language. The Kofi API has no authentication:
+it binds to localhost by default and must not be exposed to the public internet.
+For a trusted local network, set `KOFI_BIND_ADDRESS=0.0.0.0` and restrict access
+with your firewall or an authenticated HTTPS reverse proxy.
+
 ## Marketplace listings
 
 Listings are stored in the backend database and shared through the

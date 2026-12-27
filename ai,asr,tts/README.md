@@ -18,6 +18,9 @@ npm run dev
 The server listens on port `3001` by default. Set `PORT` to use another port.
 This service is API-only and is intended to be called by the GHarvest app or
 through the FastAPI backend. It does not provide a browser test interface.
+The backend Compose stack builds and runs this service alongside FastAPI. The
+native Flutter app uses `GET /health`, `POST /api/v1/chat`,
+`POST /api/v1/voice`, and `POST /api/v1/tts`; Twi is the default language.
 
 The Node server starts the Python speech worker automatically. On first startup,
 the worker downloads the configured ASR and TTS models from Hugging Face and
