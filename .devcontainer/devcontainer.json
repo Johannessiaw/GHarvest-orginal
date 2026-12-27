@@ -1,0 +1,27 @@
+{
+  "name": "GHarvest",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "3.12"
+    }
+  },
+  "containerEnv": {
+    "PYTHON_EXECUTABLE": "${containerWorkspaceFolder}/ai,asr,tts/.venv/bin/python",
+    "VITE_KASA_SPEECH_URL": "/kasa-api",
+    "VITE_GHARVEST_AI_URL": "/kasa-api"
+  },
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y ffmpeg && npm install && npm --prefix \"ai,asr,tts\" install && python3 -m venv \"ai,asr,tts/.venv\" && \"ai,asr,tts/.venv/bin/python\" -m pip install --upgrade pip && \"ai,asr,tts/.venv/bin/python\" -m pip install -r \"ai,asr,tts/requirements-speech.txt\"",
+  "postStartCommand": "bash -lc 'nohup npm run dev:full > /tmp/gharvest-dev.log 2>&1 < /dev/null &'",
+  "forwardPorts": [3000, 3001],
+  "portsAttributes": {
+    "3000": {
+      "label": "GHarvest frontend",
+      "onAutoForward": "openBrowser"
+    },
+    "3001": {
+      "label": "GHarvest Kasa backend",
+      "onAutoForward": "silent"
+    }
+  }
+}

@@ -34,7 +34,10 @@ migrate_working_dir/
 **/.env.*
 !.env.example
 node_modules/
+**/.venv/
+/dist/
 /ai,asr,tts/dist/
+/ai,asr,tts/data/
 /build/
 /coverage/
 

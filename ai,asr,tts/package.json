@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Live voice navigation server with a TypeScript app and Python speech worker.",
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "tsx watch --ignore \"data/**\" server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
     "lint": "tsc --noEmit",

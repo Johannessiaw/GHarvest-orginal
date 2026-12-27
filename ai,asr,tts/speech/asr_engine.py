@@ -10,7 +10,7 @@ from math import gcd
 
 import numpy as np
 import soundfile as sf
-from faster_whisper import WhisperModel
+from faster_whisper import WhisperModel, decode_audio
 from scipy.signal import resample_poly
 
 
@@ -40,6 +40,27 @@ class KasaASREngine:
                     compute_type="int8",
                     cpu_threads=min(os.cpu_count() or 4, 8),
                 )
+
+    def reload(self, repo_id: str | None = None) -> None:
+        next_repo_id = (
+            repo_id if repo_id is not None else os.getenv("KASA_ASR_REPO") or self.repo_id
+        ).strip()
+        if not next_repo_id:
+            raise ValueError("KASA_ASR_REPO must not be empty.")
+        next_model = WhisperModel(
+            next_repo_id,
+            device="cpu",
+            compute_type="int8",
+            cpu_threads=min(os.cpu_count() or 4, 8),
+        )
+        segments, _ = next_model.transcribe(
+            np.zeros(16000, dtype=np.float32),
+            beam_size=1,
+        )
+        list(segments)
+        with self._lock:
+            self.repo_id = next_repo_id
+            self._model = next_model
 
     def warmup(self) -> None:
         self.load()
@@ -106,6 +127,13 @@ class KasaASREngine:
         if ffmpeg_waveform is not None and len(ffmpeg_waveform) > 0:
             return ffmpeg_waveform
 
+        try:
+            pyav_waveform = decode_audio(io.BytesIO(audio_bytes), sampling_rate=16000)
+            if pyav_waveform is not None and len(pyav_waveform) > 0:
+                return np.asarray(pyav_waveform, dtype=np.float32)
+        except Exception:
+            pass
+
         import librosa
 
         suffix = os.path.splitext(filename)[1] or ".wav"
@@ -160,11 +188,12 @@ class KasaASREngine:
         )
         if len(waveform) < 1600:
             return ""
-        if self._model is None:
+        model = self._model
+        if model is None:
             raise RuntimeError("ASR model failed to load.")
 
         model_language = "en" if language in {"en", "en-GH"} else None
-        segments, _ = self._model.transcribe(
+        segments, _ = model.transcribe(
             waveform,
             language=model_language,
             beam_size=1,

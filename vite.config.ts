@@ -30,6 +30,14 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 3000,
     allowedHosts: true,
+    proxy: {
+      '/kasa-api': {
+        target: 'http://127.0.0.1:3001',
+        changeOrigin: true,
+        ws: true,
+        rewrite: (p) => p.replace(/^\/kasa-api/, ''),
+      },
+    },
     fs: {
       allow: [__dirname],
     },

@@ -1,15 +1,23 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { GhanaTransportType, LatLng, MainTab } from '../types';
-import { GHarvestKofiBridge, type KofiBridgeAction } from '../lib/kofiBridge';
+import {
+  GHarvestKofiBridge,
+  type KofiBridgeAction,
+  type KofiBridgeTurnResult,
+} from '../lib/kofiBridge';
 import { captureActiveScreenSnapshot } from '../lib/kofiScreenCapture';
 import {
   getStoredKasaUrl,
   playBase64Wav,
   probeKasaWorker,
+  readKasaScreen,
   saveKasaUrl,
+  sendKasaChat,
   startKasaVoiceTurn,
   stopKasaAudio,
   synthesizeWithKasa,
+  KasaUnavailableError,
+  type KasaRemoteContext,
   type KasaHealthState,
   type KasaRecordingSession,
 } from '../lib/kasaSpeechClient';
@@ -58,10 +66,10 @@ interface VoicePrefs {
   voiceURI?: string;
 }
 
-const PREFS_KEY = 'gharvest_voice_prefs';
+const PREFS_KEY = 'gharvest_voice_prefs_v2';
 const SESSION_KEY = 'gharvest_kofi_session';
 const DEFAULT_PREFS: VoicePrefs = {
-  lang: 'en-GH',
+  lang: 'tw',
   rate: 0.95,
   autoRead: false,
 };
@@ -91,6 +99,7 @@ interface VoiceAssistantContextValue {
   setVoiceURI: (uri: string | undefined) => void;
   setKasaUrl: (url: string) => void;
   refreshKasaStatus: (overrideUrl?: string) => Promise<void>;
+  reloadKasaModels: () => Promise<void>;
   speak: (text: string) => void;
   stop: () => void;
   startListening: (autoSubmit?: boolean) => void;
@@ -178,6 +187,9 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   });
   const lastAutoReadKeyRef = useRef<string>('');
   const autoReadTimerRef = useRef<number | null>(null);
+  const speechRequestIdRef = useRef(0);
+  const speechAbortRef = useRef<AbortController | null>(null);
+  const voiceRequestIdRef = useRef(0);
 
   const bridgeRef = useRef<GHarvestKofiBridge | null>(null);
   if (!bridgeRef.current) {
@@ -242,40 +254,63 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     };
   }, []);
 
-  const stop = useCallback(() => {
+  const cancelSpeech = useCallback(() => {
+    speechRequestIdRef.current += 1;
+    speechAbortRef.current?.abort();
+    speechAbortRef.current = null;
     stopKasaAudio();
     stopSpeaking();
     setIsSpeaking(false);
   }, []);
 
+  const stop = useCallback(() => cancelSpeech(), [cancelSpeech]);
+
   const speak = useCallback(
     (text: string) => {
       if (!text.trim()) return;
       setLastError(null);
+      cancelSpeech();
+      const requestId = ++speechRequestIdRef.current;
+      const controller = new AbortController();
+      speechAbortRef.current = controller;
       stopKasaAudio();
       stopSpeaking();
 
       const useKasaTts = kasaReadyForTts && Boolean(kasaStatus.url);
       if (useKasaTts) {
         void synthesizeWithKasa(kasaStatus.url, text, prefs.rate, {
-          onStart: () => setIsSpeaking(true),
-          onEnd: () => setIsSpeaking(false),
+          onStart: () => {
+            if (requestId === speechRequestIdRef.current) setIsSpeaking(true);
+          },
+          onEnd: () => {
+            if (requestId === speechRequestIdRef.current) {
+              speechAbortRef.current = null;
+              setIsSpeaking(false);
+            }
+          },
           onError: (msg) => {
+            if (requestId !== speechRequestIdRef.current) return;
+            speechAbortRef.current = null;
             setIsSpeaking(false);
             setLastError(`${msg} Falling back to browser speech.`);
             speakText(text, {
               lang: prefs.lang,
               rate: prefs.rate,
               voiceURI: prefs.voiceURI,
-              onStart: () => setIsSpeaking(true),
-              onEnd: () => setIsSpeaking(false),
+              onStart: () => {
+                if (requestId === speechRequestIdRef.current) setIsSpeaking(true);
+              },
+              onEnd: () => {
+                if (requestId === speechRequestIdRef.current) setIsSpeaking(false);
+              },
               onError: (fallbackErr) => {
+                if (requestId !== speechRequestIdRef.current) return;
                 setIsSpeaking(false);
                 setLastError(fallbackErr);
               },
             });
           },
-        });
+        }, controller.signal);
         return;
       }
 
@@ -283,16 +318,25 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         lang: prefs.lang,
         rate: prefs.rate,
         voiceURI: prefs.voiceURI,
-        onStart: () => setIsSpeaking(true),
-        onEnd: () => setIsSpeaking(false),
+        onStart: () => {
+          if (requestId === speechRequestIdRef.current) setIsSpeaking(true);
+        },
+        onEnd: () => {
+          if (requestId === speechRequestIdRef.current) {
+            speechAbortRef.current = null;
+            setIsSpeaking(false);
+          }
+        },
         onError: (msg) => {
+          if (requestId !== speechRequestIdRef.current) return;
+          speechAbortRef.current = null;
           setIsSpeaking(false);
           setLastError(msg);
         },
       });
       if (!started) setIsSpeaking(false);
     },
-    [kasaReadyForTts, kasaStatus.url, prefs.lang, prefs.rate, prefs.voiceURI]
+    [cancelSpeech, kasaReadyForTts, kasaStatus.url, prefs.lang, prefs.rate, prefs.voiceURI]
   );
 
   const getCurrentScreenMeta = useCallback((): { screenName: string; title: string } => {
@@ -322,15 +366,146 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     return bridgeRef.current!.readScreen(sessionIdRef.current, snapshot, prefs.lang);
   }, [getCurrentScreenMeta, prefs.lang]);
 
+  const buildRemoteContext = useCallback((): KasaRemoteContext => {
+    const meta = getCurrentScreenMeta();
+    const screen = captureActiveScreenSnapshot(meta.screenName, meta.title);
+    const handlers = handlersRef.current;
+    return {
+      screen_context: {
+        screen_name: screen.screenName,
+        title: screen.title,
+        raw_text: screen.rawText,
+        elements: screen.elements,
+      },
+      app_context: {
+        active_screen: `${handlers.appRoute}:${handlers.activeTab}:${marketStep}`,
+        active_tab: handlers.activeTab,
+        market_step: marketStep,
+        selected_product_id: selectedProduct?.id ?? null,
+        listings: allListings.slice(0, 60).map((item) => ({
+          id: item.id,
+          title: item.title,
+          category: item.category,
+          priceGhc: item.priceGhc,
+          unit: item.unit,
+          location: item.location,
+          sellerName: item.sellerName,
+          stockAvailable: item.stockAvailable,
+          tags: item.tags.slice(0, 12),
+        })),
+        orders: orders.slice(0, 30).map((order) => ({
+          id: order.id,
+          status: order.status,
+          deliveryLocation: order.deliveryLocation,
+          items: order.items.slice(0, 10).map(({ item, quantity }) => ({
+            title: item.title,
+            quantity,
+          })),
+        })),
+        user_profile: currentUser
+          ? {
+              name: currentUser.name,
+              location: currentUser.location,
+              role: currentUser.role,
+            }
+          : null,
+      },
+    };
+  }, [
+    allListings,
+    currentUser,
+    getCurrentScreenMeta,
+    marketStep,
+    orders,
+    selectedProduct?.id,
+  ]);
+
+  const beginSpeechRequest = useCallback(() => {
+    cancelSpeech();
+    const id = ++speechRequestIdRef.current;
+    const controller = new AbortController();
+    speechAbortRef.current = controller;
+    return { id, controller };
+  }, [cancelSpeech]);
+
+  const playBackendAudio = useCallback(
+    (audioBase64: string | undefined, mimeType: string | undefined, requestId: number) => {
+      if (requestId !== speechRequestIdRef.current || !audioBase64) return false;
+      stopKasaAudio();
+      stopSpeaking();
+      speechAbortRef.current = null;
+      playBase64Wav(audioBase64, mimeType || 'audio/wav', prefs.rate, {
+        onStart: () => {
+          if (requestId === speechRequestIdRef.current) setIsSpeaking(true);
+        },
+        onEnd: () => {
+          if (requestId === speechRequestIdRef.current) setIsSpeaking(false);
+        },
+        onError: (message) => {
+          if (requestId !== speechRequestIdRef.current) return;
+          setIsSpeaking(false);
+          setLastError(message);
+        },
+      });
+      return true;
+    },
+    [prefs.rate]
+  );
+
   const readCurrentScreen = useCallback(() => {
-    const analysis = syncScreenToEngine();
-    const summary = analysis.spokenSummary;
-    setMessages((prev) => [
-      ...prev.slice(-24),
-      { id: `read-${Date.now()}`, sender: 'kofi', text: summary, intent: 'screen_read' },
-    ]);
-    speak(summary);
-  }, [speak, syncScreenToEngine]);
+    const useBackend = Boolean(kasaStatus.url && (kasaStatus.serverReachable ?? kasaStatus.connected));
+    if (!useBackend) {
+      const analysis = syncScreenToEngine();
+      setMessages((prev) => [
+        ...prev.slice(-24),
+        { id: `read-${Date.now()}`, sender: 'kofi', text: analysis.spokenSummary, intent: 'screen_read' },
+      ]);
+      speak(analysis.spokenSummary);
+      return;
+    }
+
+    const { id, controller } = beginSpeechRequest();
+    void readKasaScreen({
+      url: kasaStatus.url,
+      sessionId: sessionIdRef.current,
+      language: prefs.lang,
+      context: buildRemoteContext(),
+      synthesize: kasaReadyForTts,
+      signal: controller.signal,
+    }).then((result) => {
+      if (id !== speechRequestIdRef.current) return;
+      const summary = result.spokenSummary || '';
+      setMessages((prev) => [
+        ...prev.slice(-24),
+        { id: `read-${Date.now()}`, sender: 'kofi', text: summary, intent: 'screen_read' },
+      ]);
+      if (!playBackendAudio(result.audio_base64, result.mime_type, id)) speak(summary);
+    }).catch((error: unknown) => {
+      if (id !== speechRequestIdRef.current) return;
+      speechAbortRef.current = null;
+      if (error instanceof KasaUnavailableError) {
+        const analysis = syncScreenToEngine();
+        setMessages((prev) => [
+          ...prev.slice(-24),
+          { id: `read-${Date.now()}`, sender: 'kofi', text: analysis.spokenSummary, intent: 'screen_read' },
+        ]);
+        speak(analysis.spokenSummary);
+        return;
+      }
+      setLastError(error instanceof Error ? error.message : 'Kasa screen reader request failed.');
+    });
+  }, [
+    beginSpeechRequest,
+    buildRemoteContext,
+    kasaStatus.connected,
+    kasaStatus.serverReachable,
+    kasaStatus.url,
+    kasaReadyForTts,
+    playBackendAudio,
+    prefs.lang,
+    speak,
+    syncScreenToEngine,
+  ]);
 
   const scheduleAutoRead = useCallback(
     (key: string) => {
@@ -469,24 +644,66 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   );
 
   const processCommand = useCallback(
-    (rawText: string) => {
+    async (rawText: string) => {
       const cleaned = rawText.trim();
       if (!cleaned) return;
       const h = handlersRef.current;
-
-      // Always feed the live visible screen snapshot into ai,asr,tts screenReader first
-      syncScreenToEngine();
-
-      const response = bridgeRef.current!.respond(
-        cleaned,
-        sessionIdRef.current,
-        prefs.lang,
-        {
+      const bridgeContext = {
           appRoute: h.appRoute,
           listings: allListings,
           lastProductId: selectedProduct?.id || lastProductId,
-        }
+        };
+      let response: KofiBridgeTurnResult;
+      let backendAudio: { audio_base64?: string; mime_type?: string } | undefined;
+      const useBackend = Boolean(
+        kasaStatus.url && (kasaStatus.serverReachable ?? kasaStatus.connected)
       );
+
+      if (useBackend) {
+        const { id, controller } = beginSpeechRequest();
+        try {
+          const remote = await sendKasaChat({
+            url: kasaStatus.url,
+            sessionId: sessionIdRef.current,
+            language: prefs.lang,
+            message: cleaned,
+            context: buildRemoteContext(),
+            synthesize: kasaReadyForTts,
+            signal: controller.signal,
+          });
+          if (id !== speechRequestIdRef.current) return;
+          response = bridgeRef.current!.fromRemoteResponse(
+            remote,
+            cleaned,
+            prefs.lang,
+            bridgeContext
+          );
+          backendAudio = remote;
+        } catch (error) {
+          if (id !== speechRequestIdRef.current) return;
+          speechAbortRef.current = null;
+          if (error instanceof KasaUnavailableError) {
+            syncScreenToEngine();
+            response = bridgeRef.current!.respond(
+              cleaned,
+              sessionIdRef.current,
+              prefs.lang,
+              bridgeContext
+            );
+          } else {
+            setLastError(error instanceof Error ? error.message : 'Kasa chat request failed.');
+            return;
+          }
+        }
+      } else {
+        syncScreenToEngine();
+        response = bridgeRef.current!.respond(
+          cleaned,
+          sessionIdRef.current,
+          prefs.lang,
+          bridgeContext
+        );
+      }
 
       setMessages((prev) => [
         ...prev.slice(-24),
@@ -505,13 +722,23 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
 
       executeActions(response.actions);
       if (response.reply && response.intent !== 'stop_speaking') {
-        speak(response.reply);
+        const requestId = speechRequestIdRef.current;
+        if (!playBackendAudio(backendAudio?.audio_base64, backendAudio?.mime_type, requestId)) {
+          speak(response.reply);
+        }
       }
     },
     [
       allListings,
+      beginSpeechRequest,
+      buildRemoteContext,
       executeActions,
+      kasaReadyForTts,
+      kasaStatus.connected,
+      kasaStatus.serverReachable,
+      kasaStatus.url,
       lastProductId,
+      playBackendAudio,
       prefs.lang,
       selectedProduct?.id,
       speak,
@@ -540,9 +767,16 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         stopListening();
         return;
       }
+      if (isProcessingSpeech) {
+        voiceRequestIdRef.current += 1;
+        kasaRecRef.current?.abort();
+        kasaRecRef.current = null;
+        setIsProcessingSpeech(false);
+      }
 
       // 1. Prefer the REAL local Python Kasa ASR/TTS worker when connected
       if (kasaReadyForAsr && kasaStatus.url) {
+        const voiceRequestId = ++voiceRequestIdRef.current;
         const rec = startKasaVoiceTurn({
           url: kasaStatus.url,
           sessionId: sessionIdRef.current,
@@ -556,7 +790,10 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             setIsProcessingSpeech(true);
             setInterimTranscript('Transcribing locally with Kasa ASR...');
           },
+          context: buildRemoteContext(),
+          synthesize: kasaReadyForTts,
           onResult: (result) => {
+            if (voiceRequestId !== voiceRequestIdRef.current) return;
             setIsProcessingSpeech(false);
             setInterimTranscript('');
             const spoken = result.transcript?.trim();
@@ -565,11 +802,9 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
               return;
             }
             if (autoSubmit) {
-              // Run through our live GHarvest-connected Kofi engine so actions execute on screen
-              syncScreenToEngine();
-              const bridgeResp = bridgeRef.current!.respond(
+              const bridgeResp = bridgeRef.current!.fromRemoteResponse(
+                result,
                 spoken,
-                sessionIdRef.current,
                 prefs.lang,
                 {
                   appRoute: handlersRef.current.appRoute,
@@ -588,21 +823,17 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
                 },
               ]);
               executeActions(bridgeResp.actions);
-              if (result.audio_base64 && bridgeResp.reply === result.reply) {
-                playBase64Wav(result.audio_base64, result.mime_type || 'audio/wav', prefs.rate, {
-                  onStart: () => setIsSpeaking(true),
-                  onEnd: () => setIsSpeaking(false),
-                  onError: (e) => {
-                    setIsSpeaking(false);
-                    setLastError(e);
-                  },
-                });
-              } else if (bridgeResp.reply) {
-                speak(bridgeResp.reply);
+              if (bridgeResp.reply) {
+                cancelSpeech();
+                const requestId = ++speechRequestIdRef.current;
+                if (!playBackendAudio(result.audio_base64, result.mime_type, requestId)) {
+                  speak(bridgeResp.reply);
+                }
               }
             }
           },
           onError: (msg) => {
+            if (voiceRequestId !== voiceRequestIdRef.current) return;
             setIsProcessingSpeech(false);
             setIsListening(false);
             setInterimTranscript('');
@@ -610,7 +841,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             showToast(msg, 'warning');
           },
           onEnd: () => {
-            kasaRecRef.current = null;
+            if (voiceRequestId === voiceRequestIdRef.current) kasaRecRef.current = null;
           },
         });
         kasaRecRef.current = rec;
@@ -649,11 +880,15 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     },
     [
       allListings,
+      buildRemoteContext,
+      cancelSpeech,
       executeActions,
       isListening,
+      isProcessingSpeech,
       kasaReadyForAsr,
       kasaStatus.url,
       lastProductId,
+      playBackendAudio,
       prefs.lang,
       prefs.rate,
       processCommand,
@@ -662,7 +897,6 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       speak,
       stop,
       stopListening,
-      syncScreenToEngine,
     ]
   );
 
@@ -679,6 +913,22 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     const cleaned = saveKasaUrl(url);
     setKasaUrlState(cleaned);
   }, []);
+
+  const reloadKasaModels = useCallback(async () => {
+    if (!kasaUrl) {
+      throw new Error('Configure the Kasa backend URL before reloading models.');
+    }
+    const response = await fetch(`${kasaUrl.replace(/\/+$/, '')}/api/v1/system/reload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    if (!response.ok) {
+      const errorBody = (await response.json().catch(() => null)) as { detail?: string } | null;
+      throw new Error(errorBody?.detail || `AI & speech reload failed (HTTP ${response.status}).`);
+    }
+    await refreshKasaStatus(kasaUrl);
+  }, [kasaUrl, refreshKasaStatus]);
 
   return (
     <VoiceAssistantContext.Provider
@@ -707,6 +957,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         setVoiceURI: (voiceURI) => setPrefs((p) => ({ ...p, voiceURI })),
         setKasaUrl: handleSetKasaUrl,
         refreshKasaStatus,
+        reloadKasaModels,
         speak,
         stop,
         startListening,

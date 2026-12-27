@@ -47,8 +47,10 @@ import {
 } from "./kidTutor.js";
 import {
   getKnowledgeById,
+  reloadKnowledgeEntries,
   searchKnowledge,
   suggestKnowledgeTopics,
+  type KnowledgeEntry,
 } from "./knowledgeBase.js";
 import { LiveMemoryStore } from "./memory.js";
 import {
@@ -86,6 +88,7 @@ import {
   suggestCommands,
   suggestCrops,
   tokenize,
+  escapeRegExp,
 } from "./nlp.js";
 import { createToolRegistry } from "./tools/defaults.js";
 import type { ToolRegistry } from "./tools/registry.js";
@@ -367,6 +370,8 @@ export class KofiConversationEngine {
   private readonly turnStartTimes = new Map<string, number>();
   private readonly activeTurnQuery = new Map<string, string>();
   private readonly activeTurnRecalled = new Map<string, string[]>();
+  private readonly customPronunciations = new Map<string, string>();
+  private readonly customAliases = new Map<string, string>();
 
   constructor(options: KofiConversationEngineOptions = {}) {
     const maxHistory = options.maxHistory ?? 12;
@@ -390,7 +395,13 @@ export class KofiConversationEngine {
     this.notifications.importState(this.stateStore.getSection("notifications"));
     this.prices.importState(this.stateStore.getSection("prices"));
     this.kidProgress.importState(this.stateStore.getSection("kidProgress"));
+    this.importConversationState(this.stateStore.getSection("conversation"));
+    this.importStringMap(this.customPronunciations, this.stateStore.getSection("pronunciations"));
+    this.importStringMap(this.customAliases, this.stateStore.getSection("aliases"));
 
+    this.stateStore.registerExporter("conversation", () => this.exportConversationState());
+    this.stateStore.registerExporter("pronunciations", () => Object.fromEntries(this.customPronunciations));
+    this.stateStore.registerExporter("aliases", () => Object.fromEntries(this.customAliases));
     this.stateStore.registerExporter("memory", () => this.liveMemory.exportState());
     this.stateStore.registerExporter("farmTools", () => this.notebook.exportState());
     this.stateStore.registerExporter("notifications", () => this.notifications.exportState());
@@ -407,6 +418,123 @@ export class KofiConversationEngine {
 
   flushState(): void {
     this.stateStore.flushSync();
+  }
+
+  reloadState(): void {
+    const state = this.stateStore.reloadFromDisk();
+    this.liveMemory.importState(state.memory);
+    this.notebook.importState(state.farmTools);
+    this.notifications.importState(state.notifications);
+    this.prices.importState(state.prices);
+    this.kidProgress.importState(state.kidProgress);
+    this.importConversationState(state.conversation);
+    this.importStringMap(this.customPronunciations, state.pronunciations);
+    this.importStringMap(this.customAliases, state.aliases);
+  }
+
+  reloadKnowledge(entries: KnowledgeEntry[] = []): number {
+    reloadKnowledgeEntries(entries);
+    return entries.length;
+  }
+
+  updateSpeechLexicon(
+    pronunciations?: Record<string, string>,
+    aliases?: Record<string, string>,
+  ): void {
+    this.mergeStringMap(this.customPronunciations, pronunciations);
+    this.mergeStringMap(this.customAliases, aliases);
+    this.stateStore.setSection("pronunciations", Object.fromEntries(this.customPronunciations));
+    this.stateStore.setSection("aliases", Object.fromEntries(this.customAliases));
+  }
+
+  normalizeInput(text: string): string {
+    let result = text;
+    for (const [alias, canonical] of this.customAliases) {
+      result = result.replace(
+        new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(alias)}(?![\\p{L}\\p{N}_])`, "giu"),
+        canonical,
+      );
+    }
+    return result;
+  }
+
+  normalizeForSpeech(text: string): string {
+    let result = text;
+    for (const [canonical, pronunciation] of this.customPronunciations) {
+      result = result.replace(
+        new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(canonical)}(?![\\p{L}\\p{N}_])`, "giu"),
+        pronunciation,
+      );
+    }
+    return result;
+  }
+
+  private mergeStringMap(target: Map<string, string>, values?: Record<string, string>): void {
+    for (const [key, value] of Object.entries(values ?? {})) {
+      const cleanKey = key.trim().slice(0, 80);
+      const cleanValue = value.trim().slice(0, 160);
+      if (cleanKey && cleanValue) target.set(cleanKey, cleanValue);
+    }
+  }
+
+  private importStringMap(target: Map<string, string>, raw?: Record<string, unknown>): void {
+    if (!raw) return;
+    this.mergeStringMap(
+      target,
+      Object.fromEntries(
+        Object.entries(raw).filter(
+          (entry): entry is [string, string] => typeof entry[1] === "string",
+        ),
+      ),
+    );
+  }
+
+  private exportConversationState(): Record<string, unknown> {
+    return {
+      sessions: Array.from(this.sessions.entries()),
+      memory: Array.from(this.memory.entries()),
+      pendingFlow: Array.from(this.pendingFlow.entries()),
+      pendingTransportFlow: Array.from(this.pendingTransportFlow.entries()),
+      pendingDiagnosis: Array.from(this.pendingDiagnosis.entries()),
+      pendingClarification: Array.from(this.pendingClarification.entries()),
+      pendingKidQuizTopic: Array.from(this.pendingKidQuizTopic.entries()),
+    };
+  }
+
+  private importConversationState(raw?: Record<string, unknown>): void {
+    if (!raw) return;
+    const restoreMap = <T>(key: string, target: Map<string, T>): void => {
+      const entries = raw[key];
+      if (!Array.isArray(entries)) return;
+      for (const entry of entries) {
+        if (
+          Array.isArray(entry) &&
+          typeof entry[0] === "string" &&
+          entry[1] !== null &&
+          typeof entry[1] === "object"
+        ) {
+          target.set(entry[0], entry[1] as T);
+        }
+      }
+    };
+    restoreMap("sessions", this.sessions);
+    restoreMap("memory", this.memory);
+    restoreMap("pendingFlow", this.pendingFlow);
+    restoreMap("pendingTransportFlow", this.pendingTransportFlow);
+    restoreMap("pendingDiagnosis", this.pendingDiagnosis);
+    restoreMap("pendingClarification", this.pendingClarification);
+    const quizTopics = raw.pendingKidQuizTopic;
+    if (Array.isArray(quizTopics)) {
+      for (const entry of quizTopics) {
+        if (
+          Array.isArray(entry) &&
+          typeof entry[0] === "string" &&
+          typeof entry[1] === "string"
+        ) {
+          this.pendingKidQuizTopic.set(entry[0], entry[1]);
+        }
+      }
+    }
   }
 
   private getMemory(sessionId: string): SessionMemory {
@@ -506,6 +634,7 @@ export class KofiConversationEngine {
     if (history.length > this.maxHistory) {
       history.splice(0, history.length - this.maxHistory);
     }
+    this.stateStore.markDirty();
   }
 
   private reply(
@@ -840,7 +969,7 @@ export class KofiConversationEngine {
     sessionId = "default",
     languageHint = "tw",
   ): Promise<AIActionResponse> {
-    const cleaned = (userText || "").trim();
+    const cleaned = this.normalizeInput((userText || "").trim());
     const language = this.detectLanguage(cleaned, languageHint);
     const folded = normalizeText(cleaned, true);
 

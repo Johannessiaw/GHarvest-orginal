@@ -4,6 +4,7 @@ import base64
 import binascii
 import json
 import logging
+import os
 import sys
 import traceback
 from typing import Any
@@ -33,6 +34,22 @@ def _handle(request: dict[str, Any]) -> Any:
         return _state()
     if operation == "warmup_tts":
         tts.warmup()
+        return _state()
+    if operation == "reload":
+        asr_repo = request.get("asr_repo")
+        tts_repo = request.get("tts_repo")
+        if asr_repo is not None and not isinstance(asr_repo, str):
+            raise ValueError("asr_repo must be a string.")
+        if tts_repo is not None and not isinstance(tts_repo, str):
+            raise ValueError("tts_repo must be a string.")
+        if asr_repo is not None:
+            os.environ["KASA_ASR_REPO"] = asr_repo
+        if tts_repo is not None:
+            os.environ["KASA_TTS_REPO"] = tts_repo
+        if asr_repo is not None or tts_repo is None:
+            asr.reload(asr_repo)
+        if tts_repo is not None or asr_repo is None:
+            tts.reload(tts_repo)
         return _state()
     if operation in {"transcribe", "audio_metrics"}:
         encoded_audio = request.get("audio_base64")

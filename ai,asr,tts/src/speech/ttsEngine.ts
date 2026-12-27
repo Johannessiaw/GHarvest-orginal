@@ -1,7 +1,7 @@
 import { pythonSpeechWorker } from "./pythonWorker.js";
 
 export class KasaTTSEngine {
-  readonly repoId: string;
+  repoId: string;
 
   constructor(repoId?: string) {
     this.repoId =
@@ -18,6 +18,12 @@ export class KasaTTSEngine {
 
   warmup(): Promise<unknown> {
     return pythonSpeechWorker.request("warmup_tts", {}, 900_000);
+  }
+
+  async reload(repoId = process.env.KASA_TTS_REPO || this.repoId): Promise<unknown> {
+    const result = await pythonSpeechWorker.request("reload", { tts_repo: repoId }, 900_000);
+    this.repoId = repoId;
+    return result;
   }
 
   async synthesize(text: string): Promise<Buffer> {

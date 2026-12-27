@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import cors from "cors";
+import { config as loadEnv } from "dotenv";
 import express, { type NextFunction, type Request, type Response } from "express";
 import multer from "multer";
 import { WebSocket, WebSocketServer } from "ws";
@@ -14,6 +15,7 @@ import {
   type AIActionResponse,
   KofiConversationEngine,
 } from "./src/ai/conversationEngine.js";
+import type { KnowledgeEntry } from "./src/ai/knowledgeBase.js";
 import { KasaASREngine } from "./src/speech/asrEngine.js";
 import {
   pythonSpeechWorker,
@@ -24,7 +26,13 @@ import { KasaTTSEngine } from "./src/speech/ttsEngine.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number.parseInt(process.env.PORT || "3000", 10);
+const ROOT_ENV_PATH = path.resolve(__dirname, "..", ".env");
+const LOCAL_ENV_PATH = path.resolve(__dirname, ".env");
+loadEnv({ path: ROOT_ENV_PATH });
+loadEnv({ path: LOCAL_ENV_PATH, override: true });
+process.env.AI_STATE_DIR ||= path.resolve(__dirname, "data");
+
+const PORT = Number.parseInt(process.env.PORT || "3001", 10);
 const HOST = "0.0.0.0";
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
 const MAX_BASE64_CHARS = 4 * Math.floor((MAX_AUDIO_BYTES + 2) / 3);
@@ -104,6 +112,91 @@ function actionPayload(action: AIActionResponse): Record<string, unknown> {
   };
 }
 
+function recordLiveAppContext(
+  sessionId: string,
+  language: string,
+  rawScreen: unknown,
+  rawApp: unknown,
+): ReturnType<KofiConversationEngine["readScreen"]> | null {
+  const screen =
+    rawScreen && typeof rawScreen === "object" && !Array.isArray(rawScreen)
+      ? (rawScreen as Record<string, unknown>)
+      : {};
+  const app =
+    rawApp && typeof rawApp === "object" && !Array.isArray(rawApp)
+      ? (rawApp as Record<string, unknown>)
+      : {};
+  const screenText =
+    typeof screen.raw_text === "string" ? screen.raw_text.slice(0, 8000) : "";
+  const contextText =
+    rawApp && typeof rawApp === "object" && !Array.isArray(rawApp)
+      ? JSON.stringify(app).slice(0, 12000)
+      : "";
+  if (!screenText && !contextText && !screen.screen_name && !screen.title) return null;
+  return ai.readScreen(
+    sessionId,
+    {
+      screenName:
+        typeof screen.screen_name === "string"
+          ? screen.screen_name.slice(0, 64)
+          : typeof app.active_screen === "string"
+            ? app.active_screen.slice(0, 64)
+            : undefined,
+      title: typeof screen.title === "string" ? screen.title.slice(0, 120) : undefined,
+      rawText: [screenText, contextText ? `Live GHarvest app context: ${contextText}` : ""]
+        .filter(Boolean)
+        .join("\n"),
+      elements: Array.isArray(screen.elements) ? (screen.elements as never[]) : undefined,
+    },
+    language,
+  );
+}
+
+function parseMultipartJsonObject(raw: unknown): Record<string, unknown> | undefined {
+  if (typeof raw !== "string" || !raw.trim()) return undefined;
+  const parsed: unknown = JSON.parse(raw);
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : undefined;
+}
+
+function readKnowledgeEntries(): KnowledgeEntry[] {
+  const knowledgePath = path.resolve(
+    process.env.AI_STATE_DIR || path.resolve(__dirname, "data"),
+    "kofi_knowledge.json",
+  );
+  if (!fs.existsSync(knowledgePath)) return [];
+  const parsed: unknown = JSON.parse(fs.readFileSync(knowledgePath, "utf-8"));
+  if (!Array.isArray(parsed)) {
+    throw new Error("kofi_knowledge.json must contain an array of knowledge entries.");
+  }
+  return parsed.map((entry, index) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new Error(`Invalid knowledge entry at index ${index}.`);
+    }
+    const value = entry as Record<string, unknown>;
+    if (
+      typeof value.id !== "string" ||
+      typeof value.topic !== "string" ||
+      !Array.isArray(value.keywords) ||
+      !value.keywords.every((keyword) => typeof keyword === "string") ||
+      typeof value.en !== "string" ||
+      typeof value.tw !== "string" ||
+      (value.crop !== undefined && typeof value.crop !== "string")
+    ) {
+      throw new Error(`Invalid knowledge entry at index ${index}.`);
+    }
+    return {
+      id: value.id,
+      topic: value.topic,
+      crop: value.crop as string | undefined,
+      keywords: value.keywords as string[],
+      en: value.en,
+      tw: value.tw,
+    };
+  });
+}
+
 function decodeStrictBase64(input: string): Buffer {
   const normalized = input.replace(/\s+/g, "");
   if (
@@ -154,6 +247,80 @@ app.get("/health", (_req: Request, res: Response) => {
   });
 });
 
+app.post(
+  "/api/v1/system/reload",
+  async (req: Request, res: Response, next: NextFunction) => {
+    const body = req.body as Record<string, unknown> | undefined;
+    const asrRepo = body?.asr_repo;
+    const ttsRepo = body?.tts_repo;
+    if (
+      (asrRepo !== undefined && typeof asrRepo !== "string") ||
+      (ttsRepo !== undefined && typeof ttsRepo !== "string")
+    ) {
+      res.status(422).json({ detail: "asr_repo and tts_repo must be strings when provided." });
+      return;
+    }
+    if (
+      (typeof asrRepo === "string" && !asrRepo.trim()) ||
+      (typeof ttsRepo === "string" && !ttsRepo.trim())
+    ) {
+      res.status(422).json({ detail: "Repository IDs must not be empty." });
+      return;
+    }
+
+    const parseStringMap = (
+      value: unknown,
+      name: string,
+    ): Record<string, string> | undefined => {
+      if (value === undefined) return undefined;
+      if (!value || typeof value !== "object" || Array.isArray(value)) {
+        throw new Error(`${name} must be an object of string values.`);
+      }
+      const entries = Object.entries(value);
+      if (entries.length > 200 || entries.some(([, item]) => typeof item !== "string")) {
+        throw new Error(`${name} must contain at most 200 string entries.`);
+      }
+      return Object.fromEntries(entries) as Record<string, string>;
+    };
+
+    try {
+      loadEnv({ path: ROOT_ENV_PATH, override: true });
+      loadEnv({ path: LOCAL_ENV_PATH, override: true });
+      if (typeof asrRepo === "string") process.env.KASA_ASR_REPO = asrRepo.trim();
+      if (typeof ttsRepo === "string") process.env.KASA_TTS_REPO = ttsRepo.trim();
+      ai.reloadState();
+      const knowledgeEntries = ai.reloadKnowledge(readKnowledgeEntries());
+      ai.updateSpeechLexicon(
+        parseStringMap(body?.pronunciations, "pronunciations"),
+        parseStringMap(body?.aliases, "aliases"),
+      );
+      await pythonSpeechWorker.request(
+        "reload",
+        {
+          asr_repo: process.env.KASA_ASR_REPO || asr.repoId,
+          tts_repo: process.env.KASA_TTS_REPO || tts.repoId,
+        },
+        900_000,
+      );
+      asr.repoId = process.env.KASA_ASR_REPO || asr.repoId;
+      tts.repoId = process.env.KASA_TTS_REPO || tts.repoId;
+      res.json({
+        status: "reloaded",
+        knowledge_entries: knowledgeEntries,
+        asr_repo: process.env.KASA_ASR_REPO || asr.repoId,
+        tts_repo: process.env.KASA_TTS_REPO || tts.repoId,
+        models_warmed_up: pythonSpeechWorker.modelsWarmedUp,
+      });
+    } catch (error) {
+      if (error instanceof SpeechWorkerError) {
+        res.status(503).json({ detail: error.message });
+        return;
+      }
+      next(error);
+    }
+  },
+);
+
 app.post("/api/v1/chat", async (req: Request, res: Response, next: NextFunction) => {
   const body = req.body as Record<string, unknown> | undefined;
   const rawMessage = body?.message;
@@ -189,22 +356,23 @@ app.post("/api/v1/chat", async (req: Request, res: Response, next: NextFunction)
   }
 
   try {
-    if (body?.screen_context && typeof body.screen_context === "object" && !Array.isArray(body.screen_context)) {
-      const sc = body.screen_context as Record<string, unknown>;
-      ai.readScreen(
-        sessionId,
-        {
-          screenName: typeof sc.screen_name === "string" ? sc.screen_name : undefined,
-          title: typeof sc.title === "string" ? sc.title : undefined,
-          rawText: typeof sc.raw_text === "string" ? sc.raw_text : undefined,
-          elements: Array.isArray(sc.elements) ? (sc.elements as never[]) : undefined,
-        },
-        language,
-      );
-    }
-
+    recordLiveAppContext(sessionId, language, body?.screen_context, body?.app_context);
     const action = await ai.respondAsync(message, sessionId, language);
-    res.json(actionPayload(action));
+    const result = actionPayload(action);
+    if (body?.synthesize === true) {
+      const wavBytes = await tts.synthesize(ai.normalizeForSpeech(action.spokenReply));
+      if (wavBytes.length === 0) {
+        res.status(500).json({ detail: "TTS returned no audio." });
+        return;
+      }
+      res.json({
+        ...result,
+        audio_base64: wavBytes.toString("base64"),
+        mime_type: "audio/wav",
+      });
+      return;
+    }
+    res.json(result);
   } catch (error) {
     next(error);
   }
@@ -217,7 +385,7 @@ function parseSessionIdParam(raw: unknown): string | null {
 }
 
 function parseLanguageParam(raw: unknown): "tw" | "en-GH" | null {
-  const lang = typeof raw === "string" ? raw.trim() : "en-GH";
+  const lang = typeof raw === "string" ? raw.trim() : "tw";
   if (lang === "tw" || lang === "en-GH") return lang;
   return null;
 }
@@ -302,7 +470,7 @@ app.post("/api/v1/notifications/:id/ack", (req: Request, res: Response) => {
   res.json({ notification: updated });
 });
 
-app.post("/api/v1/screen/read", (req: Request, res: Response) => {
+app.post("/api/v1/screen/read", async (req: Request, res: Response, next: NextFunction) => {
   const body = req.body as Record<string, unknown> | undefined;
   const sessionId = parseSessionIdParam(body?.session_id);
   const language = parseLanguageParam(body?.language);
@@ -318,12 +486,34 @@ app.post("/api/v1/screen/read", (req: Request, res: Response) => {
     res.status(422).json({ detail: "Provide screen_name, title, raw_text, or elements." });
     return;
   }
-  const analysis = ai.readScreen(
-    sessionId,
-    { screenName, title, rawText, elements: elements as never[] | undefined },
-    language,
-  );
-  res.json(analysis);
+  try {
+    const analysis = recordLiveAppContext(
+      sessionId,
+      language,
+      { screen_name: screenName, title, raw_text: rawText, elements },
+      body?.app_context,
+    );
+    if (!analysis) {
+      res.status(422).json({ detail: "No screen context was provided." });
+      return;
+    }
+    if (body?.synthesize === true) {
+      const wavBytes = await tts.synthesize(ai.normalizeForSpeech(analysis.spokenSummary));
+      if (wavBytes.length === 0) {
+        res.status(500).json({ detail: "TTS returned no audio." });
+        return;
+      }
+      res.json({
+        ...analysis,
+        audio_base64: wavBytes.toString("base64"),
+        mime_type: "audio/wav",
+      });
+      return;
+    }
+    res.json(analysis);
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.get("/api/v1/memory", (req: Request, res: Response) => {
@@ -497,7 +687,7 @@ app.post("/api/v1/tts", async (req: Request, res: Response, next: NextFunction) 
   }
 
   try {
-    const wavBytes = await tts.synthesize(text);
+    const wavBytes = await tts.synthesize(ai.normalizeForSpeech(text));
     if (wavBytes.length === 0) {
       res.status(500).json({ detail: "TTS returned no audio." });
       return;
@@ -565,9 +755,18 @@ app.post(
         `turn.${audioFormat}`,
         language,
       );
-      const action = ai.respond(transcript, sessionId, language);
-      const wavBytes = await tts.synthesize(action.spokenReply);
-      if (wavBytes.length === 0) {
+      recordLiveAppContext(
+        sessionId,
+        language,
+        parseMultipartJsonObject(req.body?.screen_context),
+        parseMultipartJsonObject(req.body?.app_context),
+      );
+      const action = await ai.respondAsync(transcript, sessionId, language);
+      const synthesize = req.body?.synthesize !== "false";
+      const wavBytes = synthesize
+        ? await tts.synthesize(ai.normalizeForSpeech(action.spokenReply))
+        : Buffer.alloc(0);
+      if (synthesize && wavBytes.length === 0) {
         res.status(500).json({ detail: "TTS returned no audio." });
         return;
       }
@@ -575,8 +774,12 @@ app.post(
       res.json({
         transcript,
         ...actionPayload(action),
-        audio_base64: wavBytes.toString("base64"),
-        mime_type: "audio/wav",
+        ...(synthesize
+          ? {
+              audio_base64: wavBytes.toString("base64"),
+              mime_type: "audio/wav",
+            }
+          : {}),
       });
     } catch (error) {
       if (error instanceof SpeechWorkerError) {
@@ -590,6 +793,10 @@ app.post(
 
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   console.error("[server] Unhandled error:", err);
+  if (err instanceof SpeechWorkerError) {
+    res.status(503).json({ detail: err.message });
+    return;
+  }
   res.status(500).json({ detail: "Internal server error." });
 });
 

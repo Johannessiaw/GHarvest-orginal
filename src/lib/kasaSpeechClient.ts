@@ -12,6 +12,7 @@ export type KasaBackendStatus = 'unconfigured' | 'offline' | 'available' | 'read
 export interface KasaHealthState {
   url: string;
   connected: boolean;
+  serverReachable?: boolean;
   asrStatus: KasaBackendStatus;
   ttsStatus: KasaBackendStatus;
   modelsWarmedUp: boolean;
@@ -20,17 +21,30 @@ export interface KasaHealthState {
 }
 
 export interface KasaVoiceTurnResult {
-  transcript: string;
+  transcript?: string;
   reply: string;
   language: string;
   intent: string;
   nav_target?: string | null;
+  expects_followup?: boolean;
   slots?: Record<string, unknown>;
   audio_base64?: string;
   mime_type?: string;
 }
 
-const DEFAULT_WORKER_URL = (import.meta.env.VITE_KASA_SPEECH_URL as string | undefined)?.trim() || '';
+export interface KasaRemoteContext {
+  screen_context: {
+    screen_name: string;
+    title: string;
+    raw_text: string;
+    elements?: unknown[];
+  };
+  app_context: Record<string, unknown>;
+}
+
+export class KasaUnavailableError extends Error {}
+
+const DEFAULT_WORKER_URL = (import.meta.env.VITE_KASA_SPEECH_URL as string | undefined)?.trim() || '/kasa-api';
 const STORAGE_KEY = 'gharvest_kasa_worker_url';
 
 export function getStoredKasaUrl(): string {
@@ -58,6 +72,7 @@ export function saveKasaUrl(url: string): string {
 }
 
 function isValidHttpUrl(raw: string): boolean {
+  if (raw.startsWith('/')) return true;
   try {
     const u = new URL(raw);
     return u.protocol === 'http:' || u.protocol === 'https:';
@@ -72,6 +87,7 @@ export async function probeKasaWorker(rawUrl: string): Promise<KasaHealthState> 
     return {
       url: '',
       connected: false,
+      serverReachable: false,
       asrStatus: 'unconfigured',
       ttsStatus: 'unconfigured',
       modelsWarmedUp: false,
@@ -83,6 +99,7 @@ export async function probeKasaWorker(rawUrl: string): Promise<KasaHealthState> 
     return {
       url,
       connected: false,
+      serverReachable: false,
       asrStatus: 'offline',
       ttsStatus: 'offline',
       modelsWarmedUp: false,
@@ -99,6 +116,7 @@ export async function probeKasaWorker(rawUrl: string): Promise<KasaHealthState> 
       return {
         url,
         connected: false,
+        serverReachable: false,
         asrStatus: 'offline',
         ttsStatus: 'offline',
         modelsWarmedUp: false,
@@ -118,6 +136,7 @@ export async function probeKasaWorker(rawUrl: string): Promise<KasaHealthState> 
       return {
         url,
         connected: false,
+        serverReachable: false,
         asrStatus: 'offline',
         ttsStatus: 'offline',
         modelsWarmedUp: false,
@@ -143,6 +162,7 @@ export async function probeKasaWorker(rawUrl: string): Promise<KasaHealthState> 
     return {
       url,
       connected,
+      serverReachable: true,
       asrStatus,
       ttsStatus,
       modelsWarmedUp: Boolean(data.models_warmed_up),
@@ -158,6 +178,7 @@ export async function probeKasaWorker(rawUrl: string): Promise<KasaHealthState> 
     return {
       url,
       connected: false,
+      serverReachable: false,
       asrStatus: 'offline',
       ttsStatus: 'offline',
       modelsWarmedUp: false,
@@ -225,6 +246,84 @@ export function playBase64Wav(
   }
 }
 
+async function postJson<T>(
+  url: string,
+  endpoint: string,
+  payload: Record<string, unknown>,
+  signal?: AbortSignal
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${url}${endpoint}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    throw new KasaUnavailableError('Could not connect to the Kasa backend.');
+  }
+  if (!response.ok) {
+    const errorBody = (await response.json().catch(() => null)) as { detail?: string } | null;
+    throw new Error(errorBody?.detail || `Kasa request failed (HTTP ${response.status}).`);
+  }
+  return (await response.json()) as T;
+}
+
+export function sendKasaChat(options: {
+  url: string;
+  sessionId: string;
+  language: 'tw' | 'en-GH';
+  message: string;
+  context: KasaRemoteContext;
+  synthesize?: boolean;
+  signal?: AbortSignal;
+}): Promise<KasaVoiceTurnResult> {
+  const url = options.url.trim().replace(/\/+$/, '');
+  return postJson<KasaVoiceTurnResult>(url, '/api/v1/chat', {
+    session_id: options.sessionId,
+    language: options.language,
+    message: options.message,
+    ...options.context,
+    synthesize: options.synthesize ?? true,
+  }, options.signal);
+}
+
+export function readKasaScreen(options: {
+  url: string;
+  sessionId: string;
+  language: 'tw' | 'en-GH';
+  context: KasaRemoteContext;
+  synthesize?: boolean;
+  signal?: AbortSignal;
+}): Promise<{
+  spokenSummary?: string;
+  audio_base64?: string;
+  mime_type?: string;
+}> {
+  const url = options.url.trim().replace(/\/+$/, '');
+  return postJson<{
+    spokenSummary?: string;
+    audio_base64?: string;
+    mime_type?: string;
+  }>(
+    url,
+    '/api/v1/screen/read',
+    {
+      session_id: options.sessionId,
+      language: options.language,
+      screen_name: options.context.screen_context.screen_name,
+      title: options.context.screen_context.title,
+      raw_text: options.context.screen_context.raw_text,
+      elements: options.context.screen_context.elements,
+      app_context: options.context.app_context,
+      synthesize: options.synthesize ?? true,
+    },
+    options.signal
+  );
+}
+
 export async function synthesizeWithKasa(
   url: string,
   text: string,
@@ -233,7 +332,8 @@ export async function synthesizeWithKasa(
     onStart?: () => void;
     onEnd?: () => void;
     onError?: (msg: string) => void;
-  } = {}
+  } = {},
+  signal?: AbortSignal
 ): Promise<boolean> {
   const cleanUrl = url.trim().replace(/\/+$/, '');
   if (!cleanUrl || !text.trim()) return false;
@@ -242,6 +342,7 @@ export async function synthesizeWithKasa(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: text.trim().slice(0, 2000) }),
+      signal,
     });
     if (!res.ok) {
       const errBody = (await res.json().catch(() => null)) as { detail?: string } | null;
@@ -249,6 +350,7 @@ export async function synthesizeWithKasa(
       return false;
     }
     const data = (await res.json()) as { audio_base64?: string; mime_type?: string };
+    if (signal?.aborted) return false;
     if (!data.audio_base64) {
       callbacks.onError?.('Kasa TTS returned no audio.');
       return false;
@@ -275,12 +377,15 @@ export function startKasaVoiceTurn(options: {
   onResult: (result: KasaVoiceTurnResult) => void;
   onError: (msg: string) => void;
   onEnd?: () => void;
+  context?: KasaRemoteContext;
+  synthesize?: boolean;
 }): KasaRecordingSession {
   const cleanUrl = options.url.trim().replace(/\/+$/, '');
   let recorder: MediaRecorder | null = null;
   let stream: MediaStream | null = null;
   let aborted = false;
   const chunks: BlobPart[] = [];
+  let requestController: AbortController | null = null;
 
   const cleanupStream = () => {
     if (stream) {
@@ -333,17 +438,29 @@ export function startKasaVoiceTurn(options: {
         form.append('audio', blob, `turn.${ext}`);
         form.append('session_id', options.sessionId);
         form.append('language', options.language);
+        form.append('synthesize', String(options.synthesize ?? true));
+        if (options.context) {
+          form.append('screen_context', JSON.stringify(options.context.screen_context));
+          form.append('app_context', JSON.stringify(options.context.app_context));
+        }
 
-        void fetch(`${cleanUrl}/api/v1/voice`, { method: 'POST', body: form })
+        requestController = new AbortController();
+        void fetch(`${cleanUrl}/api/v1/voice`, {
+          method: 'POST',
+          body: form,
+          signal: requestController.signal,
+        })
           .then(async (res) => {
             if (!res.ok) {
               const errBody = (await res.json().catch(() => null)) as { detail?: string } | null;
               throw new Error(errBody?.detail || `Kasa ASR failed (HTTP ${res.status}).`);
             }
             const data = (await res.json()) as KasaVoiceTurnResult;
+            if (aborted) return;
             options.onResult(data);
           })
           .catch((err: unknown) => {
+            if (aborted) return;
             options.onError(
               err instanceof Error ? err.message : 'Failed to send audio to Kasa ASR server.'
             );
@@ -372,6 +489,7 @@ export function startKasaVoiceTurn(options: {
     },
     abort: () => {
       aborted = true;
+      requestController?.abort();
       if (recorder && recorder.state !== 'inactive') {
         recorder.stop();
       }

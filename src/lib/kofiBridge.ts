@@ -316,6 +316,50 @@ export class GHarvestKofiBridge {
     };
   }
 
+  fromRemoteResponse(
+    response: {
+      reply?: string;
+      language?: string;
+      intent?: string;
+      nav_target?: string | null;
+      slots?: Record<string, unknown>;
+      expects_followup?: boolean;
+    },
+    text: string,
+    language: 'en-GH' | 'tw',
+    context: {
+      appRoute: 'splash' | 'signin' | 'main' | 'admin';
+      listings: MarketplaceItem[];
+      lastProductId: string | null;
+    }
+  ): KofiBridgeTurnResult {
+    const raw: AIActionResponse = {
+      spokenReply: response.reply || '',
+      language: response.language === 'tw' ? 'tw' : 'en-GH',
+      intent: response.intent || 'fallback',
+      navTarget: response.nav_target || null,
+      slots: response.slots || {},
+      expectsFollowup: Boolean(response.expects_followup),
+    };
+    const directAction = this.matchDirectAppCommand(
+      text.trim().toLowerCase(),
+      language,
+      context,
+    );
+    const actions = directAction
+      ? directAction.actions
+      : this.translateEngineAction(raw, text, context);
+    return {
+      reply: raw.spokenReply,
+      language: raw.language === 'tw' ? 'tw' : 'en-GH',
+      intent: raw.intent,
+      navTarget: raw.navTarget,
+      expectsFollowup: raw.expectsFollowup,
+      actions,
+      raw,
+    };
+  }
+
   private matchDirectAppCommand(
     low: string,
     language: 'en-GH' | 'tw',

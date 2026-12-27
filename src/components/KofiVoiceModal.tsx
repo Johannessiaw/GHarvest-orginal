@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Mic,
   MicOff,
+  RefreshCw,
   Send,
   Settings2,
   Square,
@@ -37,6 +38,7 @@ export const KofiVoiceModal: React.FC = () => {
     setVoiceURI,
     setKasaUrl,
     refreshKasaStatus,
+    reloadKasaModels,
     speak,
     stop,
     startListening,
@@ -49,6 +51,8 @@ export const KofiVoiceModal: React.FC = () => {
   const [input, setInput] = useState('');
   const [workerDraft, setWorkerDraft] = useState(kasaUrl);
   const [checkingWorker, setCheckingWorker] = useState(false);
+  const [reloadingModels, setReloadingModels] = useState(false);
+  const [reloadMessage, setReloadMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -233,6 +237,31 @@ export const KofiVoiceModal: React.FC = () => {
               <p className="mt-1 text-[10px] leading-relaxed text-[#52665A] dark:text-[#AEB7B2]">
                 {kasaStatus.detail} (Browser ASR: {asrSupported ? 'available' : 'unsupported'}, TTS: {ttsSupported ? 'available' : 'unsupported'})
               </p>
+              <button
+                type="button"
+                disabled={reloadingModels}
+                onClick={() => {
+                  setReloadingModels(true);
+                  setReloadMessage('');
+                  void reloadKasaModels()
+                    .then(() => setReloadMessage('AI rules and speech models reloaded.'))
+                    .catch((error: unknown) =>
+                      setReloadMessage(
+                        error instanceof Error ? error.message : 'Could not reload AI and speech models.'
+                      )
+                    )
+                    .finally(() => setReloadingModels(false));
+                }}
+                className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#194D3D] px-2.5 py-1.5 text-[11px] font-bold text-[#194D3D] disabled:opacity-50 dark:border-[#3AA775] dark:text-[#3AA775]"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${reloadingModels ? 'animate-spin' : ''}`} />
+                {reloadingModels ? 'Reloading...' : 'Reload / Update AI & Speech Models'}
+              </button>
+              {reloadMessage && (
+                <p className="mt-1 text-[10px] leading-relaxed text-[#52665A] dark:text-[#AEB7B2]">
+                  {reloadMessage}
+                </p>
+              )}
             </div>
           </div>
         )}

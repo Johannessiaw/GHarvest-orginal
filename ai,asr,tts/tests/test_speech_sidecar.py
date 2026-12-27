@@ -60,8 +60,74 @@ class SpeechWorkerTests(unittest.TestCase):
                 {"operation": "transcribe", "audio_base64": "not-base64!"}
             )
 
+    def test_reload_operation_reloads_both_requested_models(self) -> None:
+        asr_engine = Mock()
+        tts_engine = Mock()
+        with (
+            patch.object(worker, "asr", asr_engine),
+            patch.object(worker, "tts", tts_engine),
+        ):
+            result = worker._handle(
+                {
+                    "operation": "reload",
+                    "asr_repo": "example/asr",
+                    "tts_repo": "example/tts",
+                }
+            )
+
+        asr_engine.reload.assert_called_once_with("example/asr")
+        tts_engine.reload.assert_called_once_with("example/tts")
+        self.assertIn("asr_loaded", result)
+
 
 class SpeechEngineTests(unittest.TestCase):
+    def test_asr_reload_warms_replacement_before_swapping(self) -> None:
+        engine = KasaASREngine()
+        previous = Mock()
+        replacement = Mock()
+        replacement.transcribe.return_value = ([], None)
+        engine._model = previous
+
+        with patch("speech.asr_engine.WhisperModel", return_value=replacement):
+            engine.reload("example/new-asr")
+
+        self.assertIs(engine._model, replacement)
+        self.assertEqual(engine.repo_id, "example/new-asr")
+        replacement.transcribe.assert_called_once()
+
+    def test_tts_reload_warms_replacement_before_swapping(self) -> None:
+        engine = KasaTTSEngine()
+        tokenizer = Mock()
+        tokenizer.return_value = {
+            "input_ids": np.zeros((1, 2), dtype=np.int64),
+            "attention_mask": np.ones((1, 2), dtype=np.int64),
+        }
+        session = Mock()
+
+        with (
+            patch("speech.tts_engine.snapshot_download", return_value="/model"),
+            patch("speech.tts_engine.VitsTokenizer.from_pretrained", return_value=tokenizer),
+            patch("speech.tts_engine.ort.InferenceSession", return_value=session),
+        ):
+            engine.reload("example/new-tts")
+
+        self.assertIs(engine._session, session)
+        self.assertIs(engine._tokenizer, tokenizer)
+        self.assertEqual(engine.repo_id, "example/new-tts")
+        session.run.assert_called_once()
+
+    def test_asr_uses_pyav_when_ffmpeg_cannot_decode_audio(self) -> None:
+        engine = KasaASREngine()
+        engine._decode_ffmpeg = Mock(return_value=None)
+        waveform = np.ones(16000, dtype=np.float32)
+        with (
+            patch("speech.asr_engine.sf.read", side_effect=ValueError("unsupported")),
+            patch("speech.asr_engine.decode_audio", return_value=waveform),
+        ):
+            decoded = engine._to_16k_mono(b"webm", "turn.webm")
+
+        np.testing.assert_array_equal(decoded, waveform)
+
     def test_asr_maps_ghanaian_english_and_twi_language_hints(self) -> None:
         engine = KasaASREngine()
         engine._model = Mock()

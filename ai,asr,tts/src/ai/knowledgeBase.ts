@@ -574,6 +574,7 @@ interface IndexedDoc {
 const DOC_TERMS: IndexedDoc[] = [];
 const DOC_FREQ = new Map<string, number>();
 let AVG_DOC_LEN = 1;
+let extraEntries: KnowledgeEntry[] = [];
 
 function expandTokens(rawTokens: string[]): string[] {
   const expanded = new Set<string>();
@@ -596,9 +597,11 @@ function expandTokens(rawTokens: string[]): string[] {
   return Array.from(expanded);
 }
 
-(function buildIndex() {
+function buildIndex(): void {
+  DOC_TERMS.length = 0;
+  DOC_FREQ.clear();
   let totalLen = 0;
-  for (const entry of ENTRIES) {
+  for (const entry of [...ENTRIES, ...extraEntries]) {
     const raw = [
       ...entry.keywords,
       ...tokenize(entry.topic.replace(/_/g, " "), true),
@@ -621,9 +624,17 @@ function expandTokens(rawTokens: string[]): string[] {
     }
   }
   AVG_DOC_LEN = DOC_TERMS.length > 0 ? totalLen / DOC_TERMS.length : 1;
-})();
+}
 
-const ALL_VOCAB = Array.from(DOC_FREQ.keys());
+let ALL_VOCAB: string[] = [];
+buildIndex();
+ALL_VOCAB = Array.from(DOC_FREQ.keys());
+
+export function reloadKnowledgeEntries(entries: KnowledgeEntry[] = []): void {
+  extraEntries = entries;
+  buildIndex();
+  ALL_VOCAB = Array.from(DOC_FREQ.keys());
+}
 
 function bm25Idf(term: string): number {
   const n = DOC_TERMS.length;
@@ -703,7 +714,7 @@ export function searchKnowledge(
 }
 
 export function getKnowledgeById(id: string): KnowledgeEntry | null {
-  return ENTRIES.find((e) => e.id === id) ?? null;
+  return [...ENTRIES, ...extraEntries].find((entry) => entry.id === id) ?? null;
 }
 
 /**

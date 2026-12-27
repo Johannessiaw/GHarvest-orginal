@@ -43,6 +43,12 @@ function run(): void {
       const q = ai1.respond("What is my name?", sid, "en-GH");
       assert.ok(q.spokenReply.includes("Ama"));
       assert.ok(!q.spokenReply.includes("Ama and"));
+      ai1.respond("I prefer organic tomatoes", sid, "en-GH");
+      assert.ok(
+        ai1.getMemorySnapshot(sid).facts.some(
+          (fact) => fact.category === "preference" && fact.value === "organic tomatoes",
+        ),
+      );
     });
 
     check("Scam & phishing message detection (high risk)", () => {
@@ -117,13 +123,24 @@ function run(): void {
     });
 
     check("Disk persistence survives engine restart", () => {
+      ai1.updateSpeechLexicon(
+        { tomato: "to-mah-to" },
+        { tomayto: "tomato" },
+      );
       ai1.flushState();
       const ai2 = new KofiConversationEngine({ stateDir: tmpDir });
       const snap = ai2.getMemorySnapshot(sid);
       assert.ok(snap.facts.some((f) => f.key === "user_name" && f.value === "Ama"));
+      assert.ok(snap.facts.some((f) => f.category === "preference" && f.value === "organic tomatoes"));
       assert.ok(snap.prices.length >= 2);
       assert.ok(snap.kidProgress.stars >= 3);
       assert.ok(ai2.getNotifications(sid).length >= 1);
+      assert.equal(ai2.normalizeInput("tomayto prices"), "tomato prices");
+      assert.equal(ai2.normalizeForSpeech("tomato"), "to-mah-to");
+      const persisted = JSON.parse(fs.readFileSync(path.join(tmpDir, "kofi_state.json"), "utf-8")) as {
+        conversation?: { sessions?: Array<[string, unknown]> };
+      };
+      assert.ok(persisted.conversation?.sessions?.some(([sessionId]) => sessionId === sid));
     });
 
     check("GHarvest roles & tailored next-step guidance", () => {

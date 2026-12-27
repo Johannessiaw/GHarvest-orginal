@@ -7,7 +7,7 @@ interface AudioMetrics {
 }
 
 export class KasaASREngine {
-  readonly repoId: string;
+  repoId: string;
 
   constructor(repoId?: string) {
     this.repoId =
@@ -24,6 +24,12 @@ export class KasaASREngine {
 
   warmup(): Promise<unknown> {
     return pythonSpeechWorker.request("warmup_asr", {}, 900_000);
+  }
+
+  async reload(repoId = process.env.KASA_ASR_REPO || this.repoId): Promise<unknown> {
+    const result = await pythonSpeechWorker.request("reload", { asr_repo: repoId }, 900_000);
+    this.repoId = repoId;
+    return result;
   }
 
   audioMetrics(

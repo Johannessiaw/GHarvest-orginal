@@ -21,9 +21,13 @@ export interface PersistedState {
   notifications?: Record<string, unknown>;
   prices?: Record<string, unknown>;
   kidProgress?: Record<string, unknown>;
+  conversation?: Record<string, unknown>;
+  pronunciations?: Record<string, unknown>;
+  aliases?: Record<string, unknown>;
 }
 
-const STATE_FILENAME = "kofi_ai_state.json";
+const STATE_FILENAME = "kofi_state.json";
+const LEGACY_STATE_FILENAME = "kofi_ai_state.json";
 
 export class LocalStateStore {
   private readonly baseDir: string;
@@ -47,11 +51,15 @@ export class LocalStateStore {
   }
 
   private loadFromDisk(): PersistedState {
-    if (!this.enabled || !fs.existsSync(this.statePath)) {
+    const legacyPath = path.join(this.baseDir, LEGACY_STATE_FILENAME);
+    const sourcePath = fs.existsSync(this.statePath)
+      ? this.statePath
+      : legacyPath;
+    if (!this.enabled || !fs.existsSync(sourcePath)) {
       return { version: 1, savedAt: new Date().toISOString() };
     }
     try {
-      const raw = fs.readFileSync(this.statePath, "utf-8");
+      const raw = fs.readFileSync(sourcePath, "utf-8");
       const parsed = JSON.parse(raw) as unknown;
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         const obj = parsed as Partial<PersistedState>;
@@ -65,8 +73,14 @@ export class LocalStateStore {
           prices: obj.prices && typeof obj.prices === "object" ? obj.prices : undefined,
           kidProgress:
             obj.kidProgress && typeof obj.kidProgress === "object" ? obj.kidProgress : undefined,
+          conversation:
+            obj.conversation && typeof obj.conversation === "object" ? obj.conversation : undefined,
+          pronunciations:
+            obj.pronunciations && typeof obj.pronunciations === "object" ? obj.pronunciations : undefined,
+          aliases: obj.aliases && typeof obj.aliases === "object" ? obj.aliases : undefined,
         };
       }
+
     } catch (error) {
       console.warn(
         "[persistence] Could not read saved AI state, starting fresh:",
@@ -74,6 +88,11 @@ export class LocalStateStore {
       );
     }
     return { version: 1, savedAt: new Date().toISOString() };
+  }
+
+  reloadFromDisk(): PersistedState {
+    this.state = this.loadFromDisk();
+    return this.state;
   }
 
   getSection<T>(section: keyof Omit<PersistedState, "version" | "savedAt">): T | undefined {

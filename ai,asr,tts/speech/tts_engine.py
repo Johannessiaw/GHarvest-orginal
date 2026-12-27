@@ -115,11 +115,40 @@ class KasaTTSEngine:
                 self._tokenizer = tokenizer
                 self._session = session
 
+    def reload(self, repo_id: str | None = None) -> None:
+        next_repo_id = (
+            repo_id if repo_id is not None else os.getenv("KASA_TTS_REPO") or self.repo_id
+        ).strip()
+        if not next_repo_id:
+            raise ValueError("KASA_TTS_REPO must not be empty.")
+        model_dir = snapshot_download(repo_id=next_repo_id)
+        tokenizer = VitsTokenizer.from_pretrained(model_dir)
+        session = ort.InferenceSession(
+            os.path.join(model_dir, "model_quantized.onnx"),
+            sess_options=self._build_session_options(),
+            providers=["CPUExecutionProvider"],
+        )
+        inputs = tokenizer(text="akwaaba ", return_tensors="np")
+        session.run(
+            ["waveform"],
+            {
+                "input_ids": inputs["input_ids"].astype("int64"),
+                "attention_mask": inputs["attention_mask"].astype("int64"),
+            },
+        )
+        with self._lock:
+            self.repo_id = next_repo_id
+            self._tokenizer = tokenizer
+            self._session = session
+
     def warmup(self) -> None:
         self.load()
-        if self._session is not None and self._tokenizer is not None:
-            inputs = self._tokenizer(text="akwaaba ", return_tensors="np")
-            self._session.run(
+        with self._lock:
+            session = self._session
+            tokenizer = self._tokenizer
+        if session is not None and tokenizer is not None:
+            inputs = tokenizer(text="akwaaba ", return_tensors="np")
+            session.run(
                 ["waveform"],
                 {
                     "input_ids": inputs["input_ids"].astype("int64"),
@@ -148,7 +177,10 @@ class KasaTTSEngine:
         cleaned = self.normalize_text(text)
         if not cleaned:
             return b""
-        if self._tokenizer is None or self._session is None:
+        with self._lock:
+            tokenizer = self._tokenizer
+            session = self._session
+        if tokenizer is None or session is None:
             raise RuntimeError("TTS model failed to load.")
 
         chunks = [
@@ -156,8 +188,8 @@ class KasaTTSEngine:
         ]
         waveforms: list[np.ndarray] = []
         for chunk in chunks:
-            inputs = self._tokenizer(text=chunk + " ", return_tensors="np")
-            waveform = self._session.run(
+            inputs = tokenizer(text=chunk + " ", return_tensors="np")
+            waveform = session.run(
                 ["waveform"],
                 {
                     "input_ids": inputs["input_ids"].astype("int64"),

@@ -275,6 +275,20 @@ export class LiveMemoryStore {
       );
     }
 
+    const preferenceMatch = cleaned.match(
+      /\b(?:i prefer|i like|i usually choose|i usually buy)\s+([^.!?]{2,100})/i,
+    );
+    if (preferenceMatch) {
+      learned.push(
+        this.rememberFact(
+          sessionId,
+          "learned_preference",
+          preferenceMatch[1].trim(),
+          "preference",
+        ),
+      );
+    }
+
     return learned;
   }
 
