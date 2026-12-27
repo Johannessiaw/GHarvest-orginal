@@ -24,13 +24,19 @@ export const KofiVoiceModal: React.FC = () => {
     voiceURI,
     isSpeaking,
     isListening,
+    isProcessingSpeech,
     interimTranscript,
     lastError,
     messages,
+    kasaUrl,
+    kasaStatus,
+    speechBackendLabel,
     setLang,
     setRate,
     setAutoRead,
     setVoiceURI,
+    setKasaUrl,
+    refreshKasaStatus,
     speak,
     stop,
     startListening,
@@ -41,8 +47,14 @@ export const KofiVoiceModal: React.FC = () => {
   } = useVoiceAssistant();
 
   const [input, setInput] = useState('');
+  const [workerDraft, setWorkerDraft] = useState(kasaUrl);
+  const [checkingWorker, setCheckingWorker] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setWorkerDraft(kasaUrl);
+  }, [kasaUrl]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -70,15 +82,17 @@ export const KofiVoiceModal: React.FC = () => {
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4">
+    <div
+      data-kofi-modal="true"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4"
+    >
       <div className="flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl dark:bg-[#171B19] sm:rounded-3xl">
         {/* Header */}
         <div className="flex items-center justify-between bg-gradient-to-r from-[#194D3D] to-[#2A6A4F] px-5 py-3.5 text-white">
-          <div>
+          <div className="min-w-0 pr-2">
             <h2 className="text-base font-extrabold">Kofi Voice Assistant</h2>
-            <p className="text-[11px] text-white/85">
-              Local AI • {asrSupported ? 'ASR Ready' : 'ASR Unsupported'} •{' '}
-              {ttsSupported ? 'TTS Ready' : 'TTS Unsupported'}
+            <p className="truncate text-[10px] text-white/85">
+              ai,asr,tts Local AI • {speechBackendLabel}
             </p>
           </div>
           <div className="flex items-center gap-1.5">
@@ -176,7 +190,7 @@ export const KofiVoiceModal: React.FC = () => {
             </div>
             {voices.length > 0 && (
               <div>
-                <label className="mb-1 block font-semibold">Device TTS voice</label>
+                <label className="mb-1 block font-semibold">Device TTS voice (browser fallback)</label>
                 <select
                   value={voiceURI || ''}
                   onChange={(e) => setVoiceURI(e.target.value || undefined)}
@@ -191,6 +205,35 @@ export const KofiVoiceModal: React.FC = () => {
                 </select>
               </div>
             )}
+            <div className="border-t border-[#DAE2DB] pt-2.5 dark:border-[#303734]">
+              <label className="mb-1 block font-semibold">
+                Local Kasa Twi Speech Worker URL (`ai,asr,tts/server.ts`)
+              </label>
+              <div className="flex gap-1.5">
+                <input
+                  type="url"
+                  value={workerDraft}
+                  onChange={(e) => setWorkerDraft(e.target.value)}
+                  placeholder="http://localhost:3001"
+                  className="flex-1 rounded-lg border border-[#DAE2DB] bg-white px-2.5 py-1.5 text-xs dark:border-[#303734] dark:bg-[#171B19]"
+                />
+                <button
+                  type="button"
+                  disabled={checkingWorker}
+                  onClick={() => {
+                    setCheckingWorker(true);
+                    setKasaUrl(workerDraft);
+                    void refreshKasaStatus(workerDraft).finally(() => setCheckingWorker(false));
+                  }}
+                  className="shrink-0 rounded-lg bg-[#194D3D] px-2.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-50"
+                >
+                  {checkingWorker ? 'Checking...' : 'Check'}
+                </button>
+              </div>
+              <p className="mt-1 text-[10px] leading-relaxed text-[#52665A] dark:text-[#AEB7B2]">
+                {kasaStatus.detail} (Browser ASR: {asrSupported ? 'available' : 'unsupported'}, TTS: {ttsSupported ? 'available' : 'unsupported'})
+              </p>
+            </div>
           </div>
         )}
 
@@ -235,9 +278,11 @@ export const KofiVoiceModal: React.FC = () => {
             </div>
           ))}
 
-          {isListening && (
+          {(isListening || isProcessingSpeech) && (
             <div className="rounded-2xl border border-[#CDA54D] bg-[#CDA54D]/15 px-3.5 py-2.5 text-xs font-semibold text-[#10221B] dark:text-[#F3D892]">
-              Listening... {interimTranscript || 'Speak now'}
+              {isProcessingSpeech
+                ? interimTranscript || 'Transcribing speech...'
+                : `Listening... ${interimTranscript || 'Speak now'}`}
             </div>
           )}
           <div ref={bottomRef} />

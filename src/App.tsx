@@ -98,7 +98,13 @@ const AppRouter: React.FC = () => {
   });
 
   if (isStaffSite) {
-    return <StaffPortalWebsite onBackToApp={() => navigateToPath('/')} />;
+    return (
+      <>
+        <StaffPortalWebsite onBackToApp={() => navigateToPath('/')} />
+        <GlobalVoiceDock elevatedBottom={false} />
+        <KofiVoiceModal />
+      </>
+    );
   }
 
   return (

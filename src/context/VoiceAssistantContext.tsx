@@ -1,10 +1,18 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import type { GhanaTransportType, LatLng, MainTab } from '../types';
+import { GHarvestKofiBridge, type KofiBridgeAction } from '../lib/kofiBridge';
+import { captureActiveScreenSnapshot } from '../lib/kofiScreenCapture';
 import {
-  GHANA_DESTINATIONS,
-  GHANA_TRANSPORT_TYPES,
-} from '../data/catalog';
-import type { GhanaTransportType, LatLng, MainTab, MarketStep } from '../types';
-import { runLocalAI, type LocalAIAction } from '../lib/localAI';
+  getStoredKasaUrl,
+  playBase64Wav,
+  probeKasaWorker,
+  saveKasaUrl,
+  startKasaVoiceTurn,
+  stopKasaAudio,
+  synthesizeWithKasa,
+  type KasaHealthState,
+  type KasaRecordingSession,
+} from '../lib/kasaSpeechClient';
 import {
   isAsrSupported,
   isTtsSupported,
@@ -27,6 +35,7 @@ export interface VoiceMessage {
   id: string;
   sender: 'user' | 'kofi';
   text: string;
+  intent?: string;
 }
 
 export interface VoiceNavHandlers {
@@ -50,6 +59,7 @@ interface VoicePrefs {
 }
 
 const PREFS_KEY = 'gharvest_voice_prefs';
+const SESSION_KEY = 'gharvest_kofi_session';
 const DEFAULT_PREFS: VoicePrefs = {
   lang: 'en-GH',
   rate: 0.95,
@@ -66,15 +76,21 @@ interface VoiceAssistantContextValue {
   voiceURI?: string;
   isSpeaking: boolean;
   isListening: boolean;
+  isProcessingSpeech: boolean;
   interimTranscript: string;
   lastError: string | null;
   kofiOpen: boolean;
   messages: VoiceMessage[];
+  kasaUrl: string;
+  kasaStatus: KasaHealthState;
+  speechBackendLabel: string;
   setKofiOpen: (open: boolean) => void;
   setLang: (lang: 'en-GH' | 'tw') => void;
   setRate: (rate: number) => void;
   setAutoRead: (enabled: boolean) => void;
   setVoiceURI: (uri: string | undefined) => void;
+  setKasaUrl: (url: string) => void;
+  refreshKasaStatus: (overrideUrl?: string) => Promise<void>;
   speak: (text: string) => void;
   stop: () => void;
   startListening: (autoSubmit?: boolean) => void;
@@ -88,14 +104,11 @@ interface VoiceAssistantContextValue {
 const VoiceAssistantContext = createContext<VoiceAssistantContextValue | null>(null);
 
 export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { currentUser, isStaff } = useAuth();
+  const { currentUser, userDirectory } = useAuth();
   const {
     step: marketStep,
     allListings,
     selectedProduct,
-    cart,
-    cartItemCount,
-    cartTotal,
     orders,
     navigateTo,
     goBack,
@@ -104,10 +117,11 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     setSearchQuery,
     addToCart,
     clearCart,
+    addUserListing,
   } = useMarketplace();
-  const { trendingItems, outbreaks, unreadNotifCount, posts, notifications } = useStaff();
-  const { isDark, setDark } = useTheme();
   const { showToast } = useToast();
+  const { setDark } = useTheme();
+  useStaff(); // ensures provider ordering
 
   const [prefs, setPrefs] = useState<VoicePrefs>(() =>
     readStorage<VoicePrefs>(PREFS_KEY, DEFAULT_PREFS)
@@ -115,19 +129,41 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   const [voices, setVoices] = useState<SpeechVoiceOption[]>([]);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [isProcessingSpeech, setIsProcessingSpeech] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState('');
   const [lastError, setLastError] = useState<string | null>(null);
   const [kofiOpen, setKofiOpen] = useState(false);
   const [lastProductId, setLastProductId] = useState<string | null>(null);
+  const [kasaUrl, setKasaUrlState] = useState<string>(() => getStoredKasaUrl());
+  const [kasaStatus, setKasaStatus] = useState<KasaHealthState>({
+    url: getStoredKasaUrl(),
+    connected: false,
+    asrStatus: getStoredKasaUrl() ? 'offline' : 'unconfigured',
+    ttsStatus: getStoredKasaUrl() ? 'offline' : 'unconfigured',
+    modelsWarmedUp: false,
+    lastCheckedAt: null,
+    detail: 'Checking local Kasa speech server...',
+  });
   const [messages, setMessages] = useState<VoiceMessage[]>([
     {
       id: 'kofi-welcome',
       sender: 'kofi',
-      text: 'Akwaaba! I am Kofi, running locally on your device. Tap the microphone to speak, or tap Read Screen to hear everything on this page.',
+      text: 'Akwaaba! I am Kofi, powered by your local ai,asr,tts engine. Tap the microphone to speak, or tap Read screen so I can read everything aloud and help you navigate.',
     },
   ]);
 
+  const sessionIdRef = useRef<string>(
+    (() => {
+      const saved = readStorage<string>(SESSION_KEY, '');
+      if (saved) return saved;
+      const fresh = `gharvest_${Date.now()}`;
+      writeStorage(SESSION_KEY, fresh);
+      return fresh;
+    })()
+  );
+
   const asrRef = useRef<AsrSession | null>(null);
+  const kasaRecRef = useRef<KasaRecordingSession | null>(null);
   const handlersRef = useRef<VoiceNavHandlers>({
     appRoute: 'splash',
     activeTab: 'home',
@@ -143,24 +179,71 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   const lastAutoReadKeyRef = useRef<string>('');
   const autoReadTimerRef = useRef<number | null>(null);
 
-  const ttsSupported = isTtsSupported();
-  const asrSupported = isAsrSupported();
+  const bridgeRef = useRef<GHarvestKofiBridge | null>(null);
+  if (!bridgeRef.current) {
+    bridgeRef.current = new GHarvestKofiBridge(() => ({
+      listings: allListings,
+      orders,
+      users: userDirectory,
+      currentUserName: currentUser?.name || 'Farmer',
+      currentUserPhone: currentUser?.phone || '+233 24 000 0000',
+      currentUserLocation: currentUser?.location || 'Techiman, Bono East',
+      onPublishListing: addUserListing,
+    }));
+  }
+
+  useEffect(() => {
+    bridgeRef.current?.updateSnapshotGetter(() => ({
+      listings: allListings,
+      orders,
+      users: userDirectory,
+      currentUserName: currentUser?.name || 'Farmer',
+      currentUserPhone: currentUser?.phone || '+233 24 000 0000',
+      currentUserLocation: currentUser?.location || 'Techiman, Bono East',
+      onPublishListing: addUserListing,
+    }));
+  }, [addUserListing, allListings, currentUser, orders, userDirectory]);
+
+  const ttsSupported = isTtsSupported() || kasaStatus.ttsStatus === 'ready';
+  const asrSupported =
+    isAsrSupported() ||
+    (kasaStatus.asrStatus === 'ready' &&
+      typeof navigator !== 'undefined' &&
+      Boolean(navigator.mediaDevices?.getUserMedia));
+
+  const kasaReadyForAsr = kasaStatus.connected && kasaStatus.asrStatus !== 'offline';
+  const kasaReadyForTts = kasaStatus.connected && kasaStatus.ttsStatus !== 'offline';
+
+  const speechBackendLabel = kasaReadyForAsr || kasaReadyForTts
+    ? `Kasa Worker (ASR: ${kasaStatus.asrStatus}, TTS: ${kasaStatus.ttsStatus})`
+    : 'Browser Speech (English only — Kasa Twi worker offline)';
+
+  const refreshKasaStatus = useCallback(async (overrideUrl?: string) => {
+    const target = overrideUrl !== undefined ? overrideUrl : kasaUrl;
+    const status = await probeKasaWorker(target);
+    setKasaStatus(status);
+  }, [kasaUrl]);
+
+  useEffect(() => {
+    void refreshKasaStatus(kasaUrl);
+  }, [kasaUrl, refreshKasaStatus]);
 
   useEffect(() => {
     writeStorage(PREFS_KEY, prefs);
   }, [prefs]);
 
   useEffect(() => {
-    if (!ttsSupported) return;
+    if (!isTtsSupported()) return;
     const loadVoices = () => setVoices(listLocalVoices());
     loadVoices();
     window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
     return () => {
       window.speechSynthesis.removeEventListener('voiceschanged', loadVoices);
     };
-  }, [ttsSupported]);
+  }, []);
 
   const stop = useCallback(() => {
+    stopKasaAudio();
     stopSpeaking();
     setIsSpeaking(false);
   }, []);
@@ -169,6 +252,33 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     (text: string) => {
       if (!text.trim()) return;
       setLastError(null);
+      stopKasaAudio();
+      stopSpeaking();
+
+      const useKasaTts = kasaReadyForTts && Boolean(kasaStatus.url);
+      if (useKasaTts) {
+        void synthesizeWithKasa(kasaStatus.url, text, prefs.rate, {
+          onStart: () => setIsSpeaking(true),
+          onEnd: () => setIsSpeaking(false),
+          onError: (msg) => {
+            setIsSpeaking(false);
+            setLastError(`${msg} Falling back to browser speech.`);
+            speakText(text, {
+              lang: prefs.lang,
+              rate: prefs.rate,
+              voiceURI: prefs.voiceURI,
+              onStart: () => setIsSpeaking(true),
+              onEnd: () => setIsSpeaking(false),
+              onError: (fallbackErr) => {
+                setIsSpeaking(false);
+                setLastError(fallbackErr);
+              },
+            });
+          },
+        });
+        return;
+      }
+
       const started = speakText(text, {
         lang: prefs.lang,
         rate: prefs.rate,
@@ -180,79 +290,47 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
           setLastError(msg);
         },
       });
-      if (!started) {
-        setIsSpeaking(false);
-      }
+      if (!started) setIsSpeaking(false);
     },
-    [prefs.lang, prefs.rate, prefs.voiceURI]
+    [kasaReadyForTts, kasaStatus.url, prefs.lang, prefs.rate, prefs.voiceURI]
   );
 
-  const buildScreenSummary = useCallback((): string => {
+  const getCurrentScreenMeta = useCallback((): { screenName: string; title: string } => {
     const h = handlersRef.current;
+    if (h.appRoute === 'splash') return { screenName: 'home', title: 'GHarvest Welcome' };
+    if (h.appRoute === 'signin') return { screenName: 'profile', title: 'Sign In' };
+    if (h.appRoute === 'admin') return { screenName: 'settings', title: `Staff Operations (${h.adminSection})` };
+    if (h.activeTab === 'market') {
+      if (marketStep === 'sell') return { screenName: 'sell', title: 'Sell Produce' };
+      if (marketStep === 'cart') return { screenName: 'market', title: 'Your Cart' };
+      if (marketStep === 'checkout') return { screenName: 'market', title: 'Checkout' };
+      if (marketStep === 'orders') return { screenName: 'market', title: 'Your Orders' };
+      if (marketStep === 'productDetail' && selectedProduct) {
+        return { screenName: 'market', title: selectedProduct.title };
+      }
+      return { screenName: 'market', title: 'GHarvest Marketplace' };
+    }
+    if (h.activeTab === 'map') return { screenName: 'transport', title: 'Map & Transport' };
+    if (h.activeTab === 'profile') return { screenName: 'profile', title: 'Your Profile' };
+    if (h.activeTab === 'activity') return { screenName: 'settings', title: 'Activity & Settings' };
+    return { screenName: 'home', title: 'GHarvest Home' };
+  }, [marketStep, selectedProduct]);
 
-    if (h.appRoute === 'splash') {
-      return 'GHarvest welcome screen. Fresh from Ghana farms to your table. Say Get started, or tap the gold button at the bottom.';
-    }
-    if (h.appRoute === 'signin') {
-      return 'Sign in screen. You can sign in with mobile phone, Google email, create an account, enter staff access, or say Skip to enter as guest.';
-    }
-    if (h.appRoute === 'admin') {
-      return `Staff Workspace, ${h.adminSection} section. ${allListings.length} active listings, ${orders.length} orders recorded, and ${unreadNotifCount} unread notifications.`;
-    }
+  const syncScreenToEngine = useCallback(() => {
+    const meta = getCurrentScreenMeta();
+    const snapshot = captureActiveScreenSnapshot(meta.screenName, meta.title);
+    return bridgeRef.current!.readScreen(sessionIdRef.current, snapshot, prefs.lang);
+  }, [getCurrentScreenMeta, prefs.lang]);
 
-    if (h.activeTab === 'home') {
-      const topTrend = trendingItems
-        .slice(0, 3)
-        .map((t) => `${t.name} at ${t.price}`)
-        .join(', ');
-      const topAlert = outbreaks[0]
-        ? `Alert: ${outbreaks[0].title} in ${outbreaks[0].region}, ${outbreaks[0].severity} severity.`
-        : '';
-      return `Home screen. Welcome ${currentUser?.name || 'Johannes'}. Quick actions are Sell, Market, Transport, and Weather. Trending produce: ${topTrend}. ${topAlert} Community feed has ${posts.length} posts.`;
-    }
-    if (h.activeTab === 'profile') {
-      return `Profile screen for ${currentUser?.name || 'Johannes'}. ${orders.length} orders recorded. You can upload a photo, submit Ghana ID verification, edit account details, view conversations, or sign out.`;
-    }
-    if (h.activeTab === 'activity') {
-      return 'Activity and Settings screen. You can view recent activity, toggle dark mode, manage notifications, or request location access.';
-    }
-    if (h.activeTab === 'map') {
-      return 'Map and Transport screen. You can choose Seek means of transport to compare 9 Ghana vehicle types, Let us Drive to go online, or Register means of transport.';
-    }
-
-    // Market tab steps
-    const stepSummaries: Record<MarketStep, string> = {
-      home: `Marketplace home. Say I want to Buy to browse ${allListings.length} listings, or I want to Sell to post produce. Your cart has ${cartItemCount} items.`,
-      buyCategories: 'Buy categories screen. Choose Tubers, Cereals, Legumes, Vegetables, Fruits, Staples, Inputs, Equipment, Rent Land, Extension Officers, or Labourers.',
-      list: `Marketplace listings screen. Say the name of any crop to open it, or say Add to cart. Your cart has ${cartItemCount} items.`,
-      productDetail: selectedProduct
-        ? `${selectedProduct.title}. Price Ghana cedis ${selectedProduct.priceGhc.toFixed(2)} per ${selectedProduct.unit}. Seller ${selectedProduct.sellerName} in ${selectedProduct.location}. ${selectedProduct.stockAvailable} available. ${selectedProduct.description}. Say Add to cart or Find transport.`
-        : 'Product detail screen.',
-      cart:
-        cartItemCount === 0
-          ? 'Your cart is empty.'
-          : `Cart screen. ${cartItemCount} items. Total with 4.5 percent fee is Ghana cedis ${cartTotal.toFixed(2)}. Say Checkout or Clear cart.`,
-      checkout: `Checkout screen. Total due Ghana cedis ${cartTotal.toFixed(2)}. Choose MTN Mobile Money, Vodafone Cash, or Cooperative Escrow. Orders are saved as Payment pending.`,
-      orders:
-        orders.length === 0
-          ? 'Orders screen. You have no orders recorded yet.'
-          : `Orders screen. You have ${orders.length} orders. Latest order ${orders[0].id} for Ghana cedis ${orders[0].total.toFixed(2)}.`,
-      sell: 'Sell produce screen. Upload a photo, enter title, category, price, quantity, location, and description, then press Publish listing.',
-    };
-    return stepSummaries[marketStep];
-  }, [
-    allListings.length,
-    cartItemCount,
-    cartTotal,
-    currentUser?.name,
-    marketStep,
-    orders,
-    outbreaks,
-    posts.length,
-    selectedProduct,
-    trendingItems,
-    unreadNotifCount,
-  ]);
+  const readCurrentScreen = useCallback(() => {
+    const analysis = syncScreenToEngine();
+    const summary = analysis.spokenSummary;
+    setMessages((prev) => [
+      ...prev.slice(-24),
+      { id: `read-${Date.now()}`, sender: 'kofi', text: summary, intent: 'screen_read' },
+    ]);
+    speak(summary);
+  }, [speak, syncScreenToEngine]);
 
   const scheduleAutoRead = useCallback(
     (key: string) => {
@@ -267,10 +345,11 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       }
       autoReadTimerRef.current = window.setTimeout(() => {
         autoReadTimerRef.current = null;
-        speak(buildScreenSummary());
-      }, 350);
+        const analysis = syncScreenToEngine();
+        speak(analysis.spokenSummary);
+      }, 420);
     },
-    [buildScreenSummary, prefs.autoRead, speak]
+    [prefs.autoRead, speak, syncScreenToEngine]
   );
 
   const registerHandlers = useCallback(
@@ -282,15 +361,6 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     [marketStep, scheduleAutoRead, selectedProduct?.id]
   );
 
-  const readCurrentScreen = useCallback(() => {
-    const summary = buildScreenSummary();
-    setMessages((prev) => [
-      ...prev.slice(-24),
-      { id: `read-${Date.now()}`, sender: 'kofi', text: summary },
-    ]);
-    speak(summary);
-  }, [buildScreenSummary, speak]);
-
   useEffect(() => {
     return () => {
       if (autoReadTimerRef.current !== null) {
@@ -300,7 +370,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   }, []);
 
   const executeActions = useCallback(
-    (actions: LocalAIAction[]) => {
+    (actions: KofiBridgeAction[]) => {
       const h = handlersRef.current;
       for (const action of actions) {
         switch (action.type) {
@@ -314,24 +384,29 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             h.onSignOut();
             break;
           case 'nav_tab':
-            h.onNavigateTab(action.tab);
+            if (action.tab) h.onNavigateTab(action.tab);
             break;
           case 'nav_market_step':
-            navigateTo(action.step);
+            if (action.step) navigateTo(action.step);
             break;
           case 'open_category':
-            openCategory(action.categoryId);
+            if (action.categoryId) openCategory(action.categoryId);
             break;
           case 'search_market':
             openCategory('all');
-            setSearchQuery(action.query);
+            setSearchQuery(action.query || '');
             break;
           case 'open_product':
-            openProduct(action.item);
+            if (action.item) {
+              setLastProductId(action.item.id);
+              openProduct(action.item);
+            }
             break;
           case 'add_to_cart':
-            addToCart(action.item, action.quantity);
-            showToast(`Added ${action.quantity} × ${action.item.title} to cart.`, 'success');
+            if (action.item) {
+              addToCart(action.item, action.quantity || 1);
+              showToast(`Added ${action.quantity || 1} × ${action.item.title} to cart.`, 'success');
+            }
             break;
           case 'clear_cart':
             clearCart();
@@ -339,52 +414,40 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             break;
           case 'checkout':
             navigateTo('checkout');
-            if (action.paymentMethod) {
-              showToast(`Ready for checkout with ${action.paymentMethod}.`, 'info');
-            }
             break;
           case 'find_transport': {
             const coords = action.destination
               ? action.destination.location
-              : action.item
-                ? action.item.latitude != null && action.item.longitude != null
-                  ? { lat: action.item.latitude, lng: action.item.longitude }
-                  : getLocationCoords(action.item.location)
-                : getLocationCoords('Accra');
-            const label = action.destination
-              ? action.destination.name
-              : action.item
-                ? action.item.location
-                : 'Accra';
+              : getLocationCoords('Accra');
+            const label = action.destination ? action.destination.name : 'Accra';
             h.onFindTransport(coords, label, action.transportType);
             break;
           }
           case 'open_notifications':
             h.onOpenNotifications();
             break;
-          case 'open_kofi':
-            setKofiOpen(true);
+          case 'open_staff':
+            h.onNavigateAdminSection('dashboard');
             break;
           case 'close_kofi':
             setKofiOpen(false);
-            break;
-          case 'read_screen':
-            readCurrentScreen();
             break;
           case 'stop_speaking':
             stop();
             break;
           case 'toggle_dark':
-            setDark(action.value);
+            if (typeof action.value === 'boolean') setDark(action.value);
             break;
           case 'set_auto_read':
-            setPrefs((p) => ({ ...p, autoRead: action.value }));
+            if (typeof action.value === 'boolean') {
+              setPrefs((p) => ({ ...p, autoRead: action.value! }));
+            }
             break;
           case 'go_back':
             goBack();
             break;
-          case 'nav_admin_section':
-            h.onNavigateAdminSection(action.section);
+          case 'read_screen':
+            // Already analyzed & spoken via bridge.readScreen() before respond()
             break;
           default:
             break;
@@ -398,7 +461,6 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       navigateTo,
       openCategory,
       openProduct,
-      readCurrentScreen,
       setDark,
       setSearchQuery,
       showToast,
@@ -412,71 +474,60 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       if (!cleaned) return;
       const h = handlersRef.current;
 
-      const cartSummary = cart
-        .map((line) => `${line.quantity} ${line.item.title}`)
-        .join(', ');
+      // Always feed the live visible screen snapshot into ai,asr,tts screenReader first
+      syncScreenToEngine();
 
-      const response = runLocalAI(cleaned, {
-        appRoute: h.appRoute,
-        activeTab: h.activeTab,
-        marketStep,
-        currentUserName: currentUser?.name?.split(' ')[0] || 'Friend',
-        isDark,
-        isStaff,
-        listings: allListings,
-        cartCount: cartItemCount,
-        cartTotal,
-        cartSummary,
-        orders,
-        trending: trendingItems,
-        outbreaks,
-        transportTypes: GHANA_TRANSPORT_TYPES,
-        destinations: GHANA_DESTINATIONS,
-        lastProductId,
-        unreadNotifications: unreadNotifCount || notifications.filter((n) => !n.read).length,
-      });
-
-      if (response.lastProductId !== undefined) {
-        setLastProductId(response.lastProductId);
-      }
+      const response = bridgeRef.current!.respond(
+        cleaned,
+        sessionIdRef.current,
+        prefs.lang,
+        {
+          appRoute: h.appRoute,
+          listings: allListings,
+          lastProductId: selectedProduct?.id || lastProductId,
+        }
+      );
 
       setMessages((prev) => [
         ...prev.slice(-24),
         { id: `u-${Date.now()}`, sender: 'user', text: cleaned },
-        { id: `k-${Date.now() + 1}`, sender: 'kofi', text: response.reply },
+        ...(response.reply
+          ? [
+              {
+                id: `k-${Date.now() + 1}`,
+                sender: 'kofi' as const,
+                text: response.reply,
+                intent: response.intent,
+              },
+            ]
+          : []),
       ]);
 
-      const shouldReadAloud = !response.actions.some(
-        (a) => a.type === 'read_screen' || a.type === 'stop_speaking'
-      );
       executeActions(response.actions);
-      if (shouldReadAloud) {
+      if (response.reply && response.intent !== 'stop_speaking') {
         speak(response.reply);
       }
     },
     [
       allListings,
-      cart,
-      cartItemCount,
-      cartTotal,
-      currentUser?.name,
       executeActions,
-      isDark,
-      isStaff,
       lastProductId,
-      marketStep,
-      notifications,
-      orders,
-      outbreaks,
+      prefs.lang,
+      selectedProduct?.id,
       speak,
-      trendingItems,
-      unreadNotifCount,
+      syncScreenToEngine,
     ]
   );
 
   const stopListening = useCallback(() => {
-    asrRef.current?.stop();
-    asrRef.current = null;
+    if (kasaRecRef.current) {
+      kasaRecRef.current.stop();
+      kasaRecRef.current = null;
+    }
+    if (asrRef.current) {
+      asrRef.current.stop();
+      asrRef.current = null;
+    }
     setIsListening(false);
     setInterimTranscript('');
   }, []);
@@ -490,6 +541,83 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         return;
       }
 
+      // 1. Prefer the REAL local Python Kasa ASR/TTS worker when connected
+      if (kasaReadyForAsr && kasaStatus.url) {
+        const rec = startKasaVoiceTurn({
+          url: kasaStatus.url,
+          sessionId: sessionIdRef.current,
+          language: prefs.lang,
+          onStart: () => {
+            setIsListening(true);
+            setInterimTranscript('Recording for Kasa ASR... tap mic again when done.');
+          },
+          onProcessing: () => {
+            setIsListening(false);
+            setIsProcessingSpeech(true);
+            setInterimTranscript('Transcribing locally with Kasa ASR...');
+          },
+          onResult: (result) => {
+            setIsProcessingSpeech(false);
+            setInterimTranscript('');
+            const spoken = result.transcript?.trim();
+            if (!spoken) {
+              setLastError('Kasa ASR heard silence. Please try speaking closer to the mic.');
+              return;
+            }
+            if (autoSubmit) {
+              // Run through our live GHarvest-connected Kofi engine so actions execute on screen
+              syncScreenToEngine();
+              const bridgeResp = bridgeRef.current!.respond(
+                spoken,
+                sessionIdRef.current,
+                prefs.lang,
+                {
+                  appRoute: handlersRef.current.appRoute,
+                  listings: allListings,
+                  lastProductId: selectedProduct?.id || lastProductId,
+                }
+              );
+              setMessages((prev) => [
+                ...prev.slice(-24),
+                { id: `u-${Date.now()}`, sender: 'user', text: spoken },
+                {
+                  id: `k-${Date.now() + 1}`,
+                  sender: 'kofi',
+                  text: bridgeResp.reply || result.reply,
+                  intent: bridgeResp.intent,
+                },
+              ]);
+              executeActions(bridgeResp.actions);
+              if (result.audio_base64 && bridgeResp.reply === result.reply) {
+                playBase64Wav(result.audio_base64, result.mime_type || 'audio/wav', prefs.rate, {
+                  onStart: () => setIsSpeaking(true),
+                  onEnd: () => setIsSpeaking(false),
+                  onError: (e) => {
+                    setIsSpeaking(false);
+                    setLastError(e);
+                  },
+                });
+              } else if (bridgeResp.reply) {
+                speak(bridgeResp.reply);
+              }
+            }
+          },
+          onError: (msg) => {
+            setIsProcessingSpeech(false);
+            setIsListening(false);
+            setInterimTranscript('');
+            setLastError(msg);
+            showToast(msg, 'warning');
+          },
+          onEnd: () => {
+            kasaRecRef.current = null;
+          },
+        });
+        kasaRecRef.current = rec;
+        return;
+      }
+
+      // 2. Otherwise use real browser-local SpeechRecognition (honestly English-only unless device supplies Twi)
       const session = startAsrSession({
         lang: prefs.lang,
         continuous: false,
@@ -519,14 +647,37 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       });
       asrRef.current = session;
     },
-    [isListening, prefs.lang, processCommand, showToast, stop, stopListening]
+    [
+      allListings,
+      executeActions,
+      isListening,
+      kasaReadyForAsr,
+      kasaStatus.url,
+      lastProductId,
+      prefs.lang,
+      prefs.rate,
+      processCommand,
+      selectedProduct?.id,
+      showToast,
+      speak,
+      stop,
+      stopListening,
+      syncScreenToEngine,
+    ]
   );
 
   useEffect(() => {
     return () => {
+      kasaRecRef.current?.abort();
       asrRef.current?.abort();
+      stopKasaAudio();
       stopSpeaking();
     };
+  }, []);
+
+  const handleSetKasaUrl = useCallback((url: string) => {
+    const cleaned = saveKasaUrl(url);
+    setKasaUrlState(cleaned);
   }, []);
 
   return (
@@ -541,15 +692,21 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         voiceURI: prefs.voiceURI,
         isSpeaking,
         isListening,
+        isProcessingSpeech,
         interimTranscript,
         lastError,
         kofiOpen,
         messages,
+        kasaUrl,
+        kasaStatus,
+        speechBackendLabel,
         setKofiOpen,
         setLang: (lang) => setPrefs((p) => ({ ...p, lang })),
         setRate: (rate) => setPrefs((p) => ({ ...p, rate })),
         setAutoRead: (autoRead) => setPrefs((p) => ({ ...p, autoRead })),
         setVoiceURI: (voiceURI) => setPrefs((p) => ({ ...p, voiceURI })),
+        setKasaUrl: handleSetKasaUrl,
+        refreshKasaStatus,
         speak,
         stop,
         startListening,
