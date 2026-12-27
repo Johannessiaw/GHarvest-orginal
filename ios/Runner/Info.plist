@@ -49,8 +49,6 @@
 	<string>GHarvest uses your live location to show nearby riders, farms, and road routes across Ghana.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>GHarvest uses the camera to capture your profile photo, produce photos, and transport plate/vehicle photos.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>GHarvest uses the microphone for voice assistant navigation and Twi voice guidance.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>GHarvest lets you upload produce, profile, and vehicle photos from your gallery.</string>
 </dict>

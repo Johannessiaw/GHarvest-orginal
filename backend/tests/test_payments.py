@@ -6,8 +6,8 @@ from pathlib import Path
 import sys
 
 os.environ['GHarvest_DB'] = str(Path(__file__).parent / 'payments_GHarvest.db')
-os.environ['OPENAI_API_KEY'] = ''
-os.environ['LOCAL_LLM_URL'] = ''
+
+
 os.environ['PAYSTACK_WEBHOOK_SECRET'] = 'test-secret'
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import main

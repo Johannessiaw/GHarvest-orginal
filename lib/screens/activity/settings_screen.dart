@@ -3,12 +3,10 @@ import 'package:provider/provider.dart';
 import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/data_models.dart';
 import 'package:gharvest/state/theme_controller.dart';
-import 'package:gharvest/voice_assistant.dart';
-import 'package:gharvest/voice_preferences.dart';
 import 'package:gharvest/services/location_service.dart';
 
 /// Activity tab — hosts recent activity plus a single "Settings" button that
-/// pops up all app settings (appearance, location, voice, notifications) in a
+/// pops up all app settings (appearance, location, notifications) in a
 /// professional, interactive settings panel.
 class SettingsHubScreen extends StatefulWidget {
   const SettingsHubScreen({super.key});
@@ -18,28 +16,8 @@ class SettingsHubScreen extends StatefulWidget {
 }
 
 class _SettingsHubScreenState extends State<SettingsHubScreen> {
-  bool _voiceMuted = VoiceAssistant.instance.muted;
   bool _notificationsEnabled = true;
   String _locationStatus = 'Not requested yet';
-  VoicePreferences _voicePrefs = const VoicePreferences();
-
-  @override
-  void initState() {
-    super.initState();
-    _loadVoicePrefs();
-  }
-
-  Future<void> _loadVoicePrefs() async {
-    final prefs = await VoicePreferences.load();
-    if (!mounted) return;
-    setState(() => _voicePrefs = prefs);
-  }
-
-  Future<void> _saveVoicePrefs(VoicePreferences prefs) async {
-    await VoiceAssistant.instance.savePreferences(prefs);
-    if (!mounted) return;
-    setState(() => _voicePrefs = prefs);
-  }
 
   Future<void> _requestLocation() async {
     final loc = await LocationService.instance.getCurrentLocation();
@@ -171,112 +149,6 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
               ),
               const SizedBox(height: 20),
 
-              // ── Voice & Navigation ──
-              const _SettingsSectionHeader(
-                icon: Icons.record_voice_over_outlined,
-                title: 'Voice & Navigation',
-              ),
-              const SizedBox(height: 10),
-              Card(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: SwitchListTile(
-                  secondary: const Icon(
-                    Icons.volume_off,
-                    color: AppColors.primary,
-                  ),
-                  title: const Text('Mute voice guidance'),
-                  subtitle: const Text(
-                    'Silences Twi voice navigation while directing routes',
-                  ),
-                  value: _voiceMuted,
-                  activeThumbColor: AppColors.primary,
-                  onChanged: (v) async {
-                    await VoiceAssistant.instance.setMuted(v);
-                    setState(() => _voiceMuted = v);
-                  },
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              // ── Voice mode ──
-              const _SettingsSectionHeader(
-                icon: Icons.record_voice_over,
-                title: 'Voice mode',
-              ),
-              const SizedBox(height: 10),
-              Card(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: RadioGroup<VoiceInteractionMode>(
-                  groupValue: _voicePrefs.mode,
-                  onChanged: (value) async {
-                    if (value == null) return;
-                    await _saveVoicePrefs(_voicePrefs.copyWith(mode: value));
-                  },
-                  child: Column(
-                    children: [
-                      RadioListTile<VoiceInteractionMode>(
-                        title: const Text('Text only'),
-                        subtitle: const Text(
-                          'Keep chats as text; no spoken responses.',
-                        ),
-                        value: VoiceInteractionMode.textOnly,
-                      ),
-                      RadioListTile<VoiceInteractionMode>(
-                        title: const Text('Mixed'),
-                        subtitle: const Text(
-                          'Text chat stays, with optional audio replies.',
-                        ),
-                        value: VoiceInteractionMode.mixed,
-                      ),
-                      RadioListTile<VoiceInteractionMode>(
-                        title: const Text('Voice first'),
-                        subtitle: const Text(
-                          'Prefer spoken answers when available.',
-                        ),
-                        value: VoiceInteractionMode.voiceFirst,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              SwitchListTile(
-                secondary: const Icon(
-                  Icons.volume_up,
-                  color: AppColors.primary,
-                ),
-                title: const Text('Auto-play assistant voice'),
-                subtitle: const Text(
-                  'Only useful when voice-first or mixed mode is enabled.',
-                ),
-                value: _voicePrefs.autoSpeak,
-                activeThumbColor: AppColors.primary,
-                onChanged: (v) async {
-                  await _saveVoicePrefs(_voicePrefs.copyWith(autoSpeak: v));
-                },
-              ),
-              SwitchListTile(
-                secondary: const Icon(
-                  Icons.play_circle_outline,
-                  color: AppColors.primary,
-                ),
-                title: const Text('Manual replay button'),
-                subtitle: const Text(
-                  'Allow the user to replay assistant audio.',
-                ),
-                value: _voicePrefs.manualReplayEnabled,
-                activeThumbColor: AppColors.primary,
-                onChanged: (v) async {
-                  await _saveVoicePrefs(
-                    _voicePrefs.copyWith(manualReplayEnabled: v),
-                  );
-                },
-              ),
-              const SizedBox(height: 20),
-
               // ── Notifications ──
               const _SettingsSectionHeader(
                 icon: Icons.notifications_outlined,
@@ -381,7 +253,7 @@ class _SettingsHubScreenState extends State<SettingsHubScreen> {
                         ),
                         SizedBox(height: 4),
                         Text(
-                          'Appearance · Location · Voice · Notifications',
+                          'Appearance · Location · Notifications',
                           style: TextStyle(color: Colors.white70, fontSize: 13),
                         ),
                       ],

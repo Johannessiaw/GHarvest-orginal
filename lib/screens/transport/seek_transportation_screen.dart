@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/models/marketplace_models.dart';
 import 'package:gharvest/screens/transport/commercial_operations_screen.dart';
-import 'package:gharvest/services/ai_bridge_service.dart';
+import 'package:gharvest/services/backend_api_service.dart';
 import 'package:gharvest/services/transport_tracking_service.dart';
 import 'package:gharvest/state/marketplace_controller.dart';
 import 'package:provider/provider.dart';
@@ -51,10 +51,10 @@ class _SeekTransportationScreenState extends State<SeekTransportationScreen> {
   Future<void> _loadOrders() async {
     setState(() => _isLoadingOrders = true);
     try {
-      final response = await GHarvestAiBridge().listOrders();
+      final response = await GHarvestBackendApi().listOrders();
       final rows = response['orders'];
       if (rows is! List) {
-        throw const AiBridgeException('The server returned invalid orders.');
+        throw const BackendApiException('The server returned invalid orders.');
       }
       final orders = rows
           .whereType<Map>()

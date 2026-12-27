@@ -15,10 +15,9 @@ npm run build
 npm run dev
 ```
 
-The server listens on port `3000` by default. Set `PORT` to use another port.
-Open `http://localhost:3000/` for the tester. Microphone access requires
-localhost or HTTPS. For manually controlled recording, open
-`http://localhost:3000/?pushToTalk=1`.
+The server listens on port `3001` by default. Set `PORT` to use another port.
+This service is API-only and is intended to be called by the GHarvest app or
+through the FastAPI backend. It does not provide a browser test interface.
 
 The Node server starts the Python speech worker automatically. On first startup,
 the worker downloads the configured ASR and TTS models from Hugging Face and

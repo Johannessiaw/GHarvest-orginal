@@ -5,7 +5,6 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:gharvest/services/location_service.dart';
 import 'package:gharvest/services/map_tile_cache.dart';
 import 'package:gharvest/services/routing_service.dart';
-import 'package:gharvest/voice_assistant.dart';
 import 'package:latlong2/latlong.dart';
 
 class NavigationScreen extends StatefulWidget {
@@ -32,7 +31,6 @@ class _NavigationScreenState extends State<NavigationScreen> {
   RoadRoute? _route;
   LatLng? _currentLocation;
   int _stepIndex = 0;
-  bool _voiceEnabled = true;
   bool _isRerouting = false;
   bool _isLoading = true;
   bool _isMapReady = false;
@@ -112,11 +110,6 @@ class _NavigationScreenState extends State<NavigationScreen> {
 
     if (nearest == _stepIndex) return;
     setState(() => _stepIndex = nearest);
-    if (_voiceEnabled) {
-      VoiceAssistant.instance.speak(
-        _instructionForLanguage(route.steps[nearest].instruction),
-      );
-    }
   }
 
   Future<void> _checkForReroute(LatLng location) async {
@@ -153,9 +146,6 @@ class _NavigationScreenState extends State<NavigationScreen> {
           : null;
     });
 
-    if (updated != null && _voiceEnabled) {
-      VoiceAssistant.instance.speak('Route updated.');
-    }
   }
 
   String _instructionForLanguage(String instruction) {
@@ -170,7 +160,6 @@ class _NavigationScreenState extends State<NavigationScreen> {
 
   void _toggleLanguage(String language) {
     setState(() => _language = language);
-    VoiceAssistant.instance.setLanguage(language);
   }
 
   double _remainingMeters() {
@@ -292,13 +281,12 @@ class _NavigationScreenState extends State<NavigationScreen> {
             left: 16,
             right: 16,
             child: _InstructionPanel(
-              instruction: step?.instruction ?? 'Follow the road route.',
+              instruction: _instructionForLanguage(
+                step?.instruction ?? 'Follow the road route.',
+              ),
               remainingMeters: remainingMeters,
               remainingMinutes: remainingMinutes,
-              voiceEnabled: _voiceEnabled,
               language: _language,
-              onToggleVoice: () =>
-                  setState(() => _voiceEnabled = !_voiceEnabled),
               onLanguageChanged: _toggleLanguage,
             ),
           ),
@@ -353,18 +341,14 @@ class _InstructionPanel extends StatelessWidget {
     required this.instruction,
     required this.remainingMeters,
     required this.remainingMinutes,
-    required this.voiceEnabled,
     required this.language,
-    required this.onToggleVoice,
     required this.onLanguageChanged,
   });
 
   final String instruction;
   final double remainingMeters;
   final double remainingMinutes;
-  final bool voiceEnabled;
   final String language;
-  final VoidCallback onToggleVoice;
   final ValueChanged<String> onLanguageChanged;
 
   @override
@@ -395,13 +379,6 @@ class _InstructionPanel extends StatelessWidget {
             const SizedBox(height: 10),
             Row(
               children: [
-                IconButton(
-                  tooltip: voiceEnabled
-                      ? 'Disable voice guidance'
-                      : 'Enable voice guidance',
-                  icon: Icon(voiceEnabled ? Icons.volume_up : Icons.volume_off),
-                  onPressed: onToggleVoice,
-                ),
                 const Spacer(),
                 SegmentedButton<String>(
                   segments: const [

@@ -6,7 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/models/marketplace_models.dart';
 import 'package:gharvest/screens/marketplace/produce_location_picker_screen.dart';
-import 'package:gharvest/services/ai_bridge_service.dart';
+import 'package:gharvest/services/backend_api_service.dart';
 import 'package:gharvest/state/marketplace_controller.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
@@ -32,8 +32,6 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
   Uint8List? _imageBytes;
   LatLng? _produceLocation;
   bool _isSubmitting = false;
-  bool _isSuggesting = false;
-  final _aiBridge = GHarvestAiBridge();
 
   static const _categories = [
     ('tubers', 'Tubers', '🥔'),
@@ -57,7 +55,6 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
 
   @override
   void dispose() {
-    _aiBridge.dispose();
     _titleController.dispose();
     _priceController.dispose();
     _quantityController.dispose();
@@ -98,36 +95,6 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
           const SnackBar(content: Text('Could not capture photo. Try again.')),
         );
       }
-    }
-  }
-
-  Future<void> _suggestFromPhoto() async {
-    final image = _imageBytes;
-    if (image == null || _isSuggesting) return;
-    setState(() => _isSuggesting = true);
-    try {
-      final suggestion = await _aiBridge.suggestListingFromPhoto(image);
-      if (!mounted) return;
-      _titleController.text = suggestion['crop']!;
-      _descriptionController.text = suggestion['description']!;
-      if (_categories.any(
-        (category) => category.$1 == suggestion['category'],
-      )) {
-        setState(() => _selectedCategory = suggestion['category']!);
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('AI suggestions added. Review them before publishing.'),
-        ),
-      );
-    } on AiBridgeException catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(error.message)));
-      }
-    } finally {
-      if (mounted) setState(() => _isSuggesting = false);
     }
   }
 
@@ -186,7 +153,7 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
           backgroundColor: Colors.green,
         ),
       );
-    } on AiBridgeException catch (error) {
+    } on BackendApiException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -287,26 +254,6 @@ class _MarketplaceSellScreenState extends State<MarketplaceSellScreen> {
                   icon: const Icon(Icons.close, size: 18),
                   label: const Text('Remove photo'),
                   style: TextButton.styleFrom(foregroundColor: Colors.red),
-                ),
-              ),
-
-            if (_imageBytes != null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: _isSuggesting ? null : _suggestFromPhoto,
-                  icon: _isSuggesting
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.auto_awesome_outlined),
-                  label: Text(
-                    _isSuggesting
-                        ? 'Analyzing photo...'
-                        : 'Suggest details with Google AI',
-                  ),
                 ),
               ),
 

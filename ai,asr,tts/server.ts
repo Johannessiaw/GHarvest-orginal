@@ -24,7 +24,7 @@ import { KasaTTSEngine } from "./src/speech/ttsEngine.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number.parseInt(process.env.PORT || "3000", 10);
+const PORT = Number.parseInt(process.env.PORT || "3001", 10);
 const HOST = "0.0.0.0";
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
 const MAX_BASE64_CHARS = 4 * Math.floor((MAX_AUDIO_BYTES + 2) / 3);
@@ -54,20 +54,6 @@ const CONFIGURED_ORIGINS = (
 const asr = new KasaASREngine();
 const tts = new KasaTTSEngine();
 const ai = new KofiConversationEngine();
-
-function resolveUiPath(): string {
-  const candidates = [
-    path.resolve(__dirname, "test_ui.html"),
-    path.resolve(__dirname, "..", "test_ui.html"),
-    path.resolve(process.cwd(), "test_ui.html"),
-  ];
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) {
-      return candidate;
-    }
-  }
-  return candidates[0];
-}
 
 function saveDebugAudio(filePath: string, rawAudio: Buffer): void {
   const fd = fs.openSync(
@@ -135,12 +121,11 @@ const upload = multer({
 });
 
 app.get("/", (_req: Request, res: Response) => {
-  const htmlPath = resolveUiPath();
-  if (!fs.existsSync(htmlPath)) {
-    res.status(404).send("test_ui.html not found.");
-    return;
-  }
-  res.type("html").sendFile(htmlPath);
+  res.json({
+    name: "GHarvest AI, ASR & TTS API",
+    status: "ok",
+    health: "/health",
+  });
 });
 
 app.get("/health", (_req: Request, res: Response) => {

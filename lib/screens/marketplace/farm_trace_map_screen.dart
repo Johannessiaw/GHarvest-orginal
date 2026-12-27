@@ -5,7 +5,6 @@ import 'package:gharvest/models/marketplace_models.dart';
 import 'package:gharvest/screens/transport/transport_type_screen.dart';
 import 'package:gharvest/services/location_service.dart';
 import 'package:gharvest/services/routing_service.dart';
-import 'package:gharvest/voice_assistant.dart';
 import 'package:latlong2/latlong.dart';
 
 /// Map screen to trace the farm / seller location for a marketplace item.
@@ -112,9 +111,6 @@ class _FarmTraceMapScreenState extends State<FarmTraceMapScreen> {
       _isLoading = false;
     });
 
-    VoiceAssistant.instance.speak(
-      'Wo afuwa no na ɛwɔ ha. Na ɛbɛn kwan bɛyɛ kilomita 2.',
-    );
   }
 
   @override

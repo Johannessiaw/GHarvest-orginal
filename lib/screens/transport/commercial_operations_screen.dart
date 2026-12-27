@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:gharvest/app_colors.dart';
-import 'package:gharvest/services/ai_bridge_service.dart';
+import 'package:gharvest/services/backend_api_service.dart';
 import 'package:gharvest/services/transport_tracking_service.dart';
 
 class CommercialOperationsScreen extends StatefulWidget {
@@ -52,7 +52,7 @@ class _CommercialOperationsScreenState
       _error = null;
     });
     try {
-      final bridge = GHarvestAiBridge();
+      final bridge = GHarvestBackendApi();
       final listingResponse = await bridge.listListings();
       final rows = listingResponse['results'];
       final listings = rows is List

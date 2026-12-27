@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -21,8 +20,6 @@ import 'package:gharvest/services/staff_operations_service.dart';
 import 'package:gharvest/signin_screen.dart';
 import 'package:gharvest/state/marketplace_controller.dart';
 import 'package:gharvest/state/theme_controller.dart';
-import 'package:gharvest/voice_assistant.dart';
-import 'package:gharvest/voice_assistant_screen.dart';
 import 'package:gharvest/widgets/comment_button.dart';
 import 'package:gharvest/widgets/reaction_button.dart';
 
@@ -143,7 +140,7 @@ class _ConversationChatScreenState extends State<ConversationChatScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Voice call',
+            tooltip: 'Call',
             icon: const Icon(Icons.call),
             onPressed: () {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -258,22 +255,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
     'Activity',
   ];
 
-  static const List<String> _screenVoiceGuidesEn = [
-    'Home screen. Say market to check prices, sell to post crops, or transport to find a rider.',
-    'Profile screen. View your account and verification status.',
-    'Market screen. Say a crop name to hear prices or say sell to list your produce.',
-    'Map screen. See nearby riders and trucks.',
-    'Activity and settings screen.',
-  ];
-
-  static const List<String> _screenVoiceGuidesTw = [
-    'Fie ha. Ka sɛ gua na hwɛ boɔ, anaa ka sɛ lɔre na nya akwantuo.',
-    'Wo profile ne wo din ho nsɛm.',
-    'Gua no so. Ka nnɔbae bi din na te boɔ no.',
-    'Asase mfonyin no so. Hwɛ lɔre ne okada a ɛbɛn wo.',
-    'Nhyehyɛe ne settings.',
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -292,12 +273,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
   void _onTabSelected(int index) {
     if (index == _selectedIndex) return;
     setState(() => _selectedIndex = index);
-    // Automatically speak a clear audio guide when navigating tabs
-    if (index >= 0 && index < _screenVoiceGuidesEn.length) {
-      final isTwi = VoiceAssistant.instance.selectedLanguage == 'tw';
-      final guides = isTwi ? _screenVoiceGuidesTw : _screenVoiceGuidesEn;
-      unawaited(VoiceAssistant.instance.speak(guides[index]));
-    }
   }
 
   void openNotifications() {
@@ -513,8 +488,6 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
                     'Your farm, markets, and logistics - all in one place.',
                     style: TextStyle(color: _muted, fontSize: 12),
                   ),
-                  const SizedBox(height: 16),
-                  _buildKofiCard(context),
                   const SizedBox(height: 20),
                   _buildQuickActions(),
                   const SizedBox(height: 22),
@@ -613,56 +586,6 @@ class _GeoHarvestHomeDesignState extends State<_GeoHarvestHomeDesign> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildKofiCard(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
-      decoration: BoxDecoration(
-        color: _card,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _primary.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            height: 46,
-            width: 46,
-            decoration: BoxDecoration(color: _primary, shape: BoxShape.circle),
-            child: Icon(Icons.mic, color: _background, size: 24),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Talk to Kofi',
-                  style: TextStyle(
-                    color: _text,
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  'Ask about crops, prices, buyers, or transport.',
-                  style: TextStyle(color: _muted, fontSize: 11),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const VoiceAssistantScreen()),
-            ),
-            icon: Icon(Icons.arrow_forward_ios, color: _primary, size: 18),
-            tooltip: 'Open Kofi',
-          ),
-        ],
-      ),
     );
   }
 

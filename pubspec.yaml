@@ -1,5 +1,5 @@
 name: gharvest
-description: "GHarvest — Ghanaian farm marketplace, logistics and Kofi voice assistant."
+description: "GHarvest — Ghanaian farm marketplace and logistics app."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -33,13 +33,10 @@ dependencies:
 
   flutter_map: ^8.3.2
   latlong2: ^0.10.1
-  audioplayers: ^6.4.0
-  record: ^6.2.1
   path_provider: ^2.1.5
   path: ^1.9.1
   image_picker: ^1.2.3
   video_player: ^2.10.0
-  web: ^1.1.1
   provider: ^6.0.5
   http: ^1.2.0
   geolocator: ^14.0.3

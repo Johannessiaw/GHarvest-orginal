@@ -9,7 +9,6 @@ import 'package:gharvest/services/map_tile_cache.dart';
 import 'package:gharvest/services/routing_service.dart';
 import 'package:gharvest/services/transport_tracking_service.dart';
 import 'package:gharvest/screens/transport/navigation_screen.dart';
-import 'package:gharvest/voice_assistant.dart';
 import 'package:gharvest/widgets/vehicle_visual_marker.dart';
 import 'package:latlong2/latlong.dart' hide Path;
 
@@ -199,9 +198,6 @@ class _TransportMapScreenState extends State<TransportMapScreen>
     });
 
     if (selectedRoute.isEstimated) {
-      VoiceAssistant.instance.speak(
-        'This is a straight-line distance estimate, not a road route.',
-      );
     }
   }
 

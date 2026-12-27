@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/marketplace_models.dart';
-import '../services/ai_bridge_service.dart';
+import '../services/backend_api_service.dart';
 
 /// The main view state for the marketplace.
 enum MarketStep {
@@ -66,7 +66,7 @@ class MarketplaceController extends ChangeNotifier {
   final Map<String, String> _moderatedCategories = {};
   final Set<String> _hiddenListingIds = {};
   String? listingSyncError;
-  final GHarvestAiBridge _marketplaceApi = GHarvestAiBridge();
+  final GHarvestBackendApi _marketplaceApi = GHarvestBackendApi();
 
   static const double escrowFeeRate = 0.045; // 4.5% GHarvest commission
 
@@ -196,7 +196,7 @@ class MarketplaceController extends ChangeNotifier {
     );
     final listingId = response['listing_id']?.toString();
     if (listingId == null || listingId.isEmpty) {
-      throw const AiBridgeException(
+      throw const BackendApiException(
         'The server did not confirm the listing was published.',
       );
     }
@@ -231,7 +231,7 @@ class MarketplaceController extends ChangeNotifier {
       final response = await _marketplaceApi.listListings();
       final rows = response['results'];
       if (rows is! List) {
-        throw const AiBridgeException(
+        throw const BackendApiException(
           'The server returned an invalid marketplace response.',
         );
       }
@@ -260,7 +260,7 @@ class MarketplaceController extends ChangeNotifier {
               .where((item) => item.id.isNotEmpty),
         );
       listingSyncError = null;
-    } on AiBridgeException catch (error) {
+    } on BackendApiException catch (error) {
       listingSyncError = error.message;
     } catch (error) {
       listingSyncError = 'Could not load shared listings: $error';

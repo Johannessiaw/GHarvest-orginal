@@ -19,7 +19,7 @@ if exist "backend\.env" (
     echo Backend: http://127.0.0.1:8000
   )
 ) else (
-  echo backend\.env was not found. Starting in standalone mode; backend AI and payments are unavailable.
+  echo backend\.env was not found. Starting in standalone mode; backend features are unavailable.
 )
 
 start "GHarvest Flutter" /D "%CD%" cmd /k "flutter run -d web-server --web-port 3000"

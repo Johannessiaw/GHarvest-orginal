@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:gharvest/app_colors.dart';
 import 'package:gharvest/data_models.dart';
-import 'package:gharvest/voice_assistant.dart';
 
 /// WhatsApp-style chat screen to communicate with a rider.
 class RiderChatScreen extends StatefulWidget {
@@ -178,8 +177,10 @@ class _RiderChatScreenState extends State<RiderChatScreen> {
               FilledButton.icon(
                 onPressed: () {
                   Navigator.pop(ctx);
-                  VoiceAssistant.instance.speak(
-                    'Efi se wo hu rider no ho nsɛm, fa ne telefon so frɛ no.',
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text("Use the rider's phone number to call."),
+                    ),
                   );
                 },
                 icon: const Icon(Icons.phone),

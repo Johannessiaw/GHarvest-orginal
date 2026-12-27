@@ -4,8 +4,8 @@ from pathlib import Path
 import sys
 
 os.environ["GHarvest_DB"] = str(Path(__file__).parent / "test_provider_registration.db")
-os.environ["OPENAI_API_KEY"] = ""
-os.environ["LOCAL_LLM_URL"] = ""
+
+
 os.environ["DEMO_MODE"] = "false"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
