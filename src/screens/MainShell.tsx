@@ -58,7 +58,7 @@ export const MainShell: React.FC<MainShellProps> = ({
 
   return (
     <div className="min-h-screen bg-[#E9EFEA] dark:bg-[#050706]">
-      <div className="relative mx-auto min-h-screen w-full max-w-md bg-[#F5F7F5] shadow-2xl dark:bg-[#090B0A] md:max-w-lg">
+      <div className="relative mx-auto min-h-screen w-full bg-[#F5F7F5] dark:bg-[#090B0A]">
         {tab === 'home' && (
           <HomeScreen
             onNavigateTab={onChangeTab}
@@ -81,7 +81,7 @@ export const MainShell: React.FC<MainShellProps> = ({
         {tab === 'activity' && <SettingsHubScreen />}
 
         {/* Bottom Navigation */}
-        <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-md border-t border-[#DAE2DB] bg-white/95 px-2 pb-2 pt-1.5 backdrop-blur-md dark:border-[#303734] dark:bg-[#171B19]/95 md:max-w-lg">
+        <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto w-full border-t border-[#DAE2DB] bg-white/95 px-2 pb-2 pt-1.5 backdrop-blur-md dark:border-[#303734] dark:bg-[#171B19]/95">
           <div className="grid grid-cols-5 gap-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;

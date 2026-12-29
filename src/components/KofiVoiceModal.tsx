@@ -221,14 +221,14 @@ export const KofiVoiceModal: React.FC = () => {
             )}
             <div className="border-t border-[#DAE2DB] pt-2.5 dark:border-[#303734]">
               <label className="mb-1 block font-semibold">
-                Local Kasa Twi Speech Worker URL (`ai,asr,tts/server.ts`)
+                Optional Kasa Twi Speech Worker URL
               </label>
               <div className="flex gap-1.5">
                 <input
                   type="url"
                   value={workerDraft}
                   onChange={(e) => setWorkerDraft(e.target.value)}
-                  placeholder="http://localhost:3001"
+                  placeholder="https://your-worker.example"
                   className="flex-1 rounded-lg border border-[#DAE2DB] bg-white px-2.5 py-1.5 text-xs dark:border-[#303734] dark:bg-[#171B19]"
                 />
                 <button
@@ -245,7 +245,7 @@ export const KofiVoiceModal: React.FC = () => {
                 </button>
               </div>
               <p className="mt-1 text-[10px] leading-relaxed text-[#52665A] dark:text-[#AEB7B2]">
-                {kasaStatus.detail} (Browser ASR API: {asrSupported ? 'available' : 'unsupported'}, {lang === 'tw' ? 'Twi' : 'English'} TTS: {ttsSupported ? 'available' : 'unsupported'})
+                {kasaStatus.detail} Android speech recognition uses the device speech service. Kasa Twi models require a reachable HTTPS worker URL. (ASR: {asrSupported ? 'available' : 'unsupported'}, {lang === 'tw' ? 'Twi' : 'English'} TTS: {ttsSupported ? 'available' : 'unsupported'})
               </p>
               <button
                 type="button"

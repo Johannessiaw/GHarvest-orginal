@@ -7,6 +7,8 @@
  *  - Never pretends Kasa Twi ASR/TTS is running when the worker is offline.
  */
 
+import { Capacitor } from '@capacitor/core';
+
 export type KasaBackendStatus = 'unconfigured' | 'offline' | 'available' | 'ready';
 
 export interface KasaHealthState {
@@ -44,13 +46,19 @@ export interface KasaRemoteContext {
 
 export class KasaUnavailableError extends Error {}
 
-const DEFAULT_WORKER_URL = (import.meta.env.VITE_KASA_SPEECH_URL as string | undefined)?.trim() || '/kasa-api';
+const configuredWorkerUrl = (import.meta.env.VITE_KASA_SPEECH_URL as string | undefined)?.trim();
+const DEFAULT_WORKER_URL =
+  configuredWorkerUrl || (Capacitor.isNativePlatform() ? '' : '/kasa-api');
 const STORAGE_KEY = 'gharvest_kasa_worker_url';
 
 export function getStoredKasaUrl(): string {
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved !== null) return saved.trim();
+    if (saved !== null) {
+      const cleaned = saved.trim();
+      if (!Capacitor.isNativePlatform() || !cleaned.startsWith('/')) return cleaned;
+      window.localStorage.removeItem(STORAGE_KEY);
+    }
   } catch {
     // ignore storage errors
   }

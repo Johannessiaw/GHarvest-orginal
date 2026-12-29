@@ -339,7 +339,7 @@ export const MapExplorerScreen: React.FC<MapExplorerScreenProps> = ({
                   if (tapMode === 'from') setFromPin(pos);
                   else setToPin(pos);
                 }}
-                className="h-72 w-full border border-[#DAE2DB] dark:border-[#303734]"
+                className="h-72 w-full border border-[#DAE2DB] dark:border-[#303734] md:h-[min(60vh,36rem)]"
               />
             );
           })()}

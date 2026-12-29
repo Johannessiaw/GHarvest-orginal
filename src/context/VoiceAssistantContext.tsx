@@ -69,7 +69,7 @@ interface VoicePrefs {
 const PREFS_KEY = 'gharvest_voice_prefs_v2';
 const SESSION_KEY = 'gharvest_kofi_session';
 const DEFAULT_PREFS: VoicePrefs = {
-  lang: 'tw',
+  lang: 'en-GH',
   rate: 0.95,
   autoRead: false,
 };
@@ -137,7 +137,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     return {
       ...DEFAULT_PREFS,
       ...saved,
-      lang: saved.lang === 'en-GH' ? 'en-GH' : 'tw',
+      lang: saved.lang === 'tw' ? 'tw' : 'en-GH',
     };
   });
   const [voices, setVoices] = useState<SpeechVoiceOption[]>([]);

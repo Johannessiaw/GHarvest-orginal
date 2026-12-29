@@ -16,6 +16,7 @@
     "apk:debug": "npm run build && cap sync android && cd android && ./gradlew --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx1024m assembleDebug && cd .. && mkdir -p apk && cp android/app/build/outputs/apk/debug/app-debug.apk apk/GHarvest-debug.apk"
   },
   "dependencies": {
+    "@capacitor-community/speech-recognition": "^7.0.1",
     "@capacitor/android": "^7.6.11",
     "@capacitor/core": "^7.6.11",
     "leaflet": "^1.9.4",

@@ -1,3 +1,6 @@
+import { Capacitor } from '@capacitor/core';
+import { SpeechRecognition } from '@capacitor-community/speech-recognition';
+
 export interface SpeechVoiceOption {
   name: string;
   lang: string;
@@ -64,7 +67,7 @@ export function isTtsSupported(): boolean {
 }
 
 export function isAsrSupported(): boolean {
-  return getSpeechRecognitionCtor() !== null;
+  return Capacitor.isNativePlatform() || getSpeechRecognitionCtor() !== null;
 }
 
 export function listLocalVoices(): SpeechVoiceOption[] {
@@ -210,6 +213,87 @@ function mapAsrError(code: string): string {
 }
 
 export function startAsrSession(options: StartAsrOptions): AsrSession | null {
+  if (Capacitor.isNativePlatform()) {
+    let cancelled = false;
+    let recognitionStarted = false;
+    let finished = false;
+
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      options.onEnd?.();
+    };
+
+    const startNativeRecognition = async () => {
+      try {
+        const { available } = await SpeechRecognition.available();
+        if (!available) {
+          throw new Error('Android speech recognition is unavailable. Install or enable a speech recognition service.');
+        }
+
+        let permission = await SpeechRecognition.checkPermissions();
+        if (permission.speechRecognition !== 'granted') {
+          permission = await SpeechRecognition.requestPermissions();
+        }
+        if (permission.speechRecognition !== 'granted') {
+          throw new Error('Microphone permission was denied. Allow microphone access in Android settings.');
+        }
+        if (cancelled) return;
+
+        recognitionStarted = true;
+        options.onStart?.();
+        const result = await SpeechRecognition.start({
+          language: options.lang === 'tw' ? 'ak-GH' : 'en-GH',
+          maxResults: 1,
+          partialResults: false,
+          popup: false,
+          prompt: options.lang === 'tw' ? 'Speak in Twi' : 'Speak in English',
+        });
+        if (cancelled) return;
+
+        const transcript = result.matches?.[0]?.trim();
+        if (transcript) {
+          options.onFinal?.(transcript);
+        } else {
+          options.onError?.({ code: 'no-speech', message: mapAsrError('no-speech') });
+        }
+      } catch (error) {
+        if (cancelled) return;
+        const message = error instanceof Error ? error.message : 'Could not start Android speech recognition.';
+        options.onError?.({
+          code: 'native-recognition-failed',
+          message,
+        });
+      } finally {
+        finish();
+      }
+    };
+
+    void startNativeRecognition();
+    return {
+      stop: () => {
+        if (!recognitionStarted) {
+          cancelled = true;
+          finish();
+          return;
+        }
+        void SpeechRecognition.stop().catch((error: unknown) => {
+          if (!cancelled) {
+            options.onError?.({
+              code: 'native-stop-failed',
+              message: error instanceof Error ? error.message : 'Could not stop Android speech recognition.',
+            });
+          }
+        });
+      },
+      abort: () => {
+        cancelled = true;
+        void SpeechRecognition.stop().catch(() => {});
+        finish();
+      },
+    };
+  }
+
   const Ctor = getSpeechRecognitionCtor();
   if (!Ctor) {
     options.onError?.({

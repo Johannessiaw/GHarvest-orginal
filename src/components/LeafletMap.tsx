@@ -86,9 +86,12 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
     const timer = window.setTimeout(() => {
       map.invalidateSize();
     }, 150);
+    const resizeObserver = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    resizeObserver.observe(containerRef.current);
 
     return () => {
       window.clearTimeout(timer);
+      resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
       layerGroupRef.current = null;
