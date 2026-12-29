@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
-import { speakKasaTwiOffline } from './kasaOfflineTts';
+import { speakKasaTwiOffline, stopKasaTwiOffline } from './kasaOfflineTts';
 
 export interface SpeechVoiceOption {
   name: string;
@@ -87,6 +87,9 @@ export function listLocalVoices(): SpeechVoiceOption[] {
 }
 
 export function stopSpeaking(): void {
+  if (Capacitor.getPlatform() === 'android') {
+    stopKasaTwiOffline();
+  }
   if (Capacitor.isNativePlatform()) {
     void TextToSpeech.stop().catch(() => {});
     return;

@@ -1,8 +1,8 @@
 import { registerPlugin } from '@capacitor/core';
-import { playBase64Wav } from './kasaSpeechClient';
 
 interface KasaOfflineTtsPlugin {
-  synthesize(options: { inputIds: number[][] }): Promise<{ audioBase64: string }>;
+  speak(options: { inputIds: number[][]; rate: number }): Promise<void>;
+  stop(): Promise<void>;
 }
 
 interface OfflineTtsOptions {
@@ -14,6 +14,12 @@ interface OfflineTtsOptions {
 }
 
 const KasaOfflineTts = registerPlugin<KasaOfflineTtsPlugin>('KasaOfflineTts');
+
+export function stopKasaTwiOffline(): void {
+  void KasaOfflineTts.stop().catch((error: unknown) => {
+    console.error('Could not stop bundled Twi speech.', error);
+  });
+}
 
 const TOKEN_IDS: Record<string, number> = {
   a: 0,
@@ -176,16 +182,9 @@ export async function speakKasaTwiOffline(text: string, options: OfflineTtsOptio
 
   options.onStart?.();
   try {
-    const result = await KasaOfflineTts.synthesize({ inputIds });
+    await KasaOfflineTts.speak({ inputIds, rate: options.rate ?? 0.95 });
     if (options.signal?.aborted) return;
-    if (!result.audioBase64) {
-      options.onError?.('The offline Kasa Twi voice returned no audio.');
-      return;
-    }
-    playBase64Wav(result.audioBase64, 'audio/wav', options.rate ?? 0.95, {
-      onEnd: options.onEnd,
-      onError: options.onError,
-    });
+    options.onEnd?.();
   } catch (error) {
     if (options.signal?.aborted) return;
     options.onError?.(error instanceof Error ? error.message : 'Offline Kasa Twi speech failed.');
