@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^7.0.1",
+    "@capacitor-community/text-to-speech": "^6.1.0",
     "@capacitor/android": "^7.6.11",
     "@capacitor/core": "^7.6.11",
     "leaflet": "^1.9.4",

@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
+import { TextToSpeech } from '@capacitor-community/text-to-speech';
 
 export interface SpeechVoiceOption {
   name: string;
@@ -62,8 +63,12 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   return win.SpeechRecognition || win.webkitSpeechRecognition || null;
 }
 
-export function isTtsSupported(): boolean {
+function isBrowserTtsSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+}
+
+export function isTtsSupported(): boolean {
+  return Capacitor.isNativePlatform() || isBrowserTtsSupported();
 }
 
 export function isAsrSupported(): boolean {
@@ -71,7 +76,7 @@ export function isAsrSupported(): boolean {
 }
 
 export function listLocalVoices(): SpeechVoiceOption[] {
-  if (!isTtsSupported()) return [];
+  if (!isBrowserTtsSupported()) return [];
   return window.speechSynthesis.getVoices().map((v) => ({
     name: v.name,
     lang: v.lang,
@@ -81,7 +86,11 @@ export function listLocalVoices(): SpeechVoiceOption[] {
 }
 
 export function stopSpeaking(): void {
-  if (!isTtsSupported()) return;
+  if (Capacitor.isNativePlatform()) {
+    void TextToSpeech.stop().catch(() => {});
+    return;
+  }
+  if (!isBrowserTtsSupported()) return;
   try {
     window.speechSynthesis.cancel();
   } catch {
@@ -100,7 +109,7 @@ export interface SpeakOptions {
 }
 
 function pickBestVoice(lang: 'en-GH' | 'tw', preferredURI?: string): SpeechSynthesisVoice | null {
-  if (!isTtsSupported()) return null;
+  if (!isBrowserTtsSupported()) return null;
   const voices = window.speechSynthesis.getVoices();
   if (voices.length === 0) return null;
 
@@ -133,13 +142,18 @@ function pickBestVoice(lang: 'en-GH' | 'tw', preferredURI?: string): SpeechSynth
 }
 
 export function speakText(rawText: string, options: SpeakOptions = {}): boolean {
-  if (!isTtsSupported()) {
+  const text = rawText.replace(/\s+/g, ' ').replace(/GH₵/g, 'Ghana cedis ').trim();
+  if (!text) return false;
+
+  if (Capacitor.isNativePlatform()) {
+    void speakWithNativeTts(text, options);
+    return true;
+  }
+
+  if (!isBrowserTtsSupported()) {
     options.onError?.('Text-to-speech is not supported by this browser.');
     return false;
   }
-
-  const text = rawText.replace(/\s+/g, ' ').replace(/GH₵/g, 'Ghana cedis ').trim();
-  if (!text) return false;
 
   try {
     window.speechSynthesis.cancel();
@@ -175,6 +189,50 @@ export function speakText(rawText: string, options: SpeakOptions = {}): boolean 
     options.onError?.(err instanceof Error ? err.message : 'Unable to speak text.');
     return false;
   }
+}
+
+async function speakWithNativeTts(text: string, options: SpeakOptions): Promise<void> {
+  const languages = options.lang === 'tw' ? ['ak-GH', 'tw-GH', 'ak', 'tw'] : ['en-GH', 'en-GB', 'en-US', 'en'];
+  let started = false;
+  let lastError: unknown;
+
+  for (const lang of languages) {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        if (!started) {
+          options.onStart?.();
+          started = true;
+        }
+        await TextToSpeech.speak({
+          text,
+          lang,
+          rate: Math.min(1.5, Math.max(0.65, options.rate ?? 0.95)),
+          pitch: options.pitch ?? 1,
+          volume: 1,
+          queueStrategy: 0,
+        });
+        options.onEnd?.();
+        return;
+      } catch (error) {
+        lastError = error;
+        const message = error instanceof Error ? error.message : String(error);
+        if (/language is not supported/i.test(message)) break;
+        if (!/not yet initialized/i.test(message) || attempt === 4) {
+          options.onError?.(message || 'Android text-to-speech failed.');
+          return;
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+      }
+    }
+  }
+
+  const message =
+    options.lang === 'tw'
+      ? 'This device has no Twi text-to-speech voice. Configure the Kasa Twi TTS worker.'
+      : lastError instanceof Error
+        ? lastError.message
+        : 'No compatible English text-to-speech voice is installed.';
+  options.onError?.(message);
 }
 
 export interface AsrSession {

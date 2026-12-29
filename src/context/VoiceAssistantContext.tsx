@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import type { GhanaTransportType, LatLng, MainTab } from '../types';
 import {
   GHarvestKofiBridge,
@@ -228,7 +229,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   );
   const ttsSupported =
     prefs.lang === 'tw'
-      ? kasaReadyForTts || (isTtsSupported() && hasTwiVoice)
+      ? kasaReadyForTts || (isTtsSupported() && (hasTwiVoice || Capacitor.isNativePlatform()))
       : isTtsSupported();
   const asrSupported =
     isAsrSupported() ||
@@ -238,9 +239,11 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
 
   const speechBackendLabel = kasaReadyForAsr || kasaReadyForTts
     ? `Kasa Worker (ASR: ${kasaStatus.asrStatus}, TTS: ${kasaStatus.ttsStatus})`
-    : prefs.lang === 'tw'
-      ? 'Kasa Twi worker offline — Twi-capable device speech only'
-      : 'Browser English speech — Kasa worker offline';
+    : Capacitor.isNativePlatform()
+      ? 'Android device speech — Kasa worker offline'
+      : prefs.lang === 'tw'
+        ? 'Kasa Twi worker offline — Twi-capable device speech only'
+        : 'Browser English speech — Kasa worker offline';
 
   const refreshKasaStatus = useCallback(async (overrideUrl?: string) => {
     const target = overrideUrl !== undefined ? overrideUrl : kasaUrl;
@@ -273,7 +276,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   }, [prefs]);
 
   useEffect(() => {
-    if (!isTtsSupported()) return;
+    if (Capacitor.isNativePlatform() || !isTtsSupported()) return;
     const loadVoices = () => setVoices(listLocalVoices());
     loadVoices();
     window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
