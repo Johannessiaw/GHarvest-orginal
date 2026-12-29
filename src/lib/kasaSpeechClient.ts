@@ -92,7 +92,7 @@ export async function probeKasaWorker(rawUrl: string): Promise<KasaHealthState> 
       ttsStatus: 'unconfigured',
       modelsWarmedUp: false,
       lastCheckedAt: new Date().toISOString(),
-      detail: 'No local Kasa speech server URL configured. Using browser speech (English).',
+      detail: 'No local Kasa speech server URL configured. Twi requires the Kasa worker or a Twi-capable device.',
     };
   }
   if (!isValidHttpUrl(url)) {
@@ -121,7 +121,7 @@ export async function probeKasaWorker(rawUrl: string): Promise<KasaHealthState> 
         ttsStatus: 'offline',
         modelsWarmedUp: false,
         lastCheckedAt: new Date().toISOString(),
-        detail: `Kasa server responded HTTP ${res.status}. Using browser speech instead.`,
+        detail: `Kasa server responded HTTP ${res.status}. Using a Twi-capable device voice if available.`,
       };
     }
     const data = (await res.json()) as {
@@ -169,7 +169,7 @@ export async function probeKasaWorker(rawUrl: string): Promise<KasaHealthState> 
       lastCheckedAt: new Date().toISOString(),
       detail:
         asrStatus === 'ready' && ttsStatus === 'ready'
-          ? 'Kasa Twi/English ASR & TTS models are loaded and ready.'
+          ? 'Kasa Twi ASR & TTS models are loaded and ready.'
           : connected
             ? `Kasa worker reachable (ASR: ${asrStatus}, TTS: ${ttsStatus}).`
             : 'Kasa server reached, but Python speech worker is unavailable.',
@@ -183,7 +183,7 @@ export async function probeKasaWorker(rawUrl: string): Promise<KasaHealthState> 
       ttsStatus: 'offline',
       modelsWarmedUp: false,
       lastCheckedAt: new Date().toISOString(),
-      detail: 'Could not reach local Kasa speech server. Using browser speech (English).',
+      detail: 'Could not reach local Kasa speech server. Twi requires the Kasa worker or a Twi-capable device.',
     };
   } finally {
     window.clearTimeout(timeout);

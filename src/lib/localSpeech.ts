@@ -103,12 +103,16 @@ function pickBestVoice(lang: 'en-GH' | 'tw', preferredURI?: string): SpeechSynth
 
   if (preferredURI) {
     const exact = voices.find((v) => v.voiceURI === preferredURI);
-    if (exact) return exact;
+    const isTwiVoice = exact && (/^tw(?:-|$)|^ak(?:-|$)/i.test(exact.lang) || /twi|akan/i.test(exact.name));
+    const isEnglishVoice = exact && /^en(?:-|$)/i.test(exact.lang);
+    if (exact && (lang === 'tw' ? isTwiVoice : isEnglishVoice)) {
+      return exact;
+    }
   }
 
   const candidates =
     lang === 'tw'
-      ? ['ak-GH', 'tw-GH', 'ak', 'tw', 'en-GH', 'en-NG', 'en-ZA', 'en-GB', 'en-US']
+      ? ['ak-GH', 'tw-GH', 'ak', 'tw']
       : ['en-GH', 'en-NG', 'en-GB', 'en-US', 'en'];
 
   for (const tag of candidates) {
@@ -118,7 +122,11 @@ function pickBestVoice(lang: 'en-GH' | 'tw', preferredURI?: string): SpeechSynth
     if (match) return match;
   }
 
-  return voices.find((v) => v.localService) || voices[0];
+  if (lang === 'tw') {
+    return voices.find((v) => /^tw(?:-|$)|^ak(?:-|$)/i.test(v.lang) || /twi|akan/i.test(v.name)) || null;
+  }
+
+  return voices.find((v) => /^en(?:-|$)/i.test(v.lang)) || null;
 }
 
 export function speakText(rawText: string, options: SpeakOptions = {}): boolean {
@@ -136,11 +144,16 @@ export function speakText(rawText: string, options: SpeakOptions = {}): boolean 
     const lang = options.lang || 'en-GH';
     const voice = pickBestVoice(lang, options.voiceURI);
 
+    if (lang === 'tw' && !voice) {
+      options.onError?.('No Twi browser voice is available. Connect the Kasa Twi TTS worker.');
+      return false;
+    }
+
     if (voice) {
       utterance.voice = voice;
       utterance.lang = voice.lang;
     } else {
-      utterance.lang = lang === 'tw' ? 'en-GB' : 'en-GH';
+      utterance.lang = 'en-GH';
     }
 
     utterance.rate = Math.min(1.5, Math.max(0.65, options.rate ?? 0.95));
@@ -190,7 +203,7 @@ function mapAsrError(code: string): string {
     case 'aborted':
       return 'Listening stopped.';
     case 'language-not-supported':
-      return 'The selected speech language is not supported by this browser. Try switching to en-GH.';
+      return 'Twi (Akan) speech recognition is not supported by this browser. Connect the Kasa Twi ASR worker.';
     default:
       return `Speech recognition error (${code}).`;
   }
@@ -208,7 +221,7 @@ export function startAsrSession(options: StartAsrOptions): AsrSession | null {
 
   try {
     const recognition = new Ctor();
-    recognition.lang = options.lang === 'tw' ? 'en-GH' : 'en-GH';
+    recognition.lang = options.lang === 'tw' ? 'ak-GH' : 'en-GH';
     recognition.continuous = Boolean(options.continuous);
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;

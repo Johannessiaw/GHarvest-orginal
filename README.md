@@ -34,6 +34,16 @@ Type-check:
 npm run lint
 ```
 
+## Android APK
+
+The Android project requires JDK 21 and Android SDK platform/build-tools 35. Build a debug-signed APK with:
+
+```bash
+npm run apk:debug
+```
+
+The APK is written to `apk/GHarvest-debug.apk`. It is intended for testing and sideloading, not Play Store release. Twi ASR/TTS in the installed app requires a reachable Kasa speech worker URL; configure its HTTPS address in the voice assistant settings. The `/kasa-api` default is only a development proxy and is not included in the APK.
+
 ## Optional Environment Variables
 
 See `.env.example`:

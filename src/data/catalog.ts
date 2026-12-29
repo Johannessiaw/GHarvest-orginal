@@ -16,6 +16,7 @@ import type {
   TransportOption,
   TrendingItem,
 } from '../types';
+import { createDemoProduceListings, getProduceImageUrl } from './produceImages';
 
 export const SPLASH_SLIDES = [
   '/assets/images/splash/slide1.jpg',
@@ -28,14 +29,16 @@ export const SPLASH_SLIDES = [
 export const REACTION_EMOJIS = ['👍', '❤️', '😍', '😂', '😮', '😢'];
 
 export const LOCAL_ITEM_IMAGES: Record<string, string> = {
-  'crop-1': '/assets/images/marketplace/maize.jpg',
-  'crop-2': '/assets/images/marketplace/farmland.jpg',
-  'crop-4': '/assets/images/marketplace/tomato.jpg',
-  'cereal-2': '/assets/images/marketplace/rice.jpg',
-  'legume-1': '/assets/images/marketplace/cowpea.jpg',
-  'tuber-2': '/assets/images/marketplace/farmland.jpg',
-  'veg-2': '/assets/images/marketplace/tomato.jpg',
-  'fruit-1': '/assets/images/marketplace/mango.jpg',
+  'crop-1': '/assets/images/marketplace/produce/White%20Maize.jpeg',
+  'crop-2': '/assets/images/marketplace/produce/Cassava.jpg',
+  'crop-3': '/assets/images/marketplace/produce/Plantain.jpg',
+  'crop-4': '/assets/images/marketplace/produce/Tomatoes.jpg',
+  'cereal-2': '/assets/images/marketplace/produce/local%20rice.jpg',
+  'legume-1': '/assets/images/marketplace/produce/Cowpea.jpg',
+  'legume-2': '/assets/images/marketplace/produce/Groundnuts.jpg',
+  'tuber-2': '/assets/images/marketplace/produce/Yam.jpg',
+  'veg-2': '/assets/images/marketplace/produce/Garden%20eggs.jpg',
+  'fruit-1': '/assets/images/marketplace/produce/Mango.jpg',
   'input-2': '/assets/images/marketplace/maize.jpg',
   'input-3': '/assets/images/marketplace/compost.jpg',
   'equip-1': '/assets/images/marketplace/tractor.jpg',
@@ -45,7 +48,7 @@ export const LOCAL_ITEM_IMAGES: Record<string, string> = {
   'officer-2': '/assets/images/marketplace/agronomy.jpg',
 };
 
-export const INITIAL_MARKETPLACE_ITEMS: MarketplaceItem[] = [
+const SEEDED_MARKETPLACE_ITEMS: MarketplaceItem[] = [
   {
     id: 'crop-2',
     title: 'Premium Cassava Roots',
@@ -90,7 +93,7 @@ export const INITIAL_MARKETPLACE_ITEMS: MarketplaceItem[] = [
   },
   {
     id: 'crop-1',
-    title: 'Organic Maize Bundle',
+    title: 'Organic White Maize Bundle',
     category: 'cereals',
     imageUrl: LOCAL_ITEM_IMAGES['crop-1'],
     isVerified: true,
@@ -154,6 +157,7 @@ export const INITIAL_MARKETPLACE_ITEMS: MarketplaceItem[] = [
     id: 'legume-2',
     title: 'Groundnut Bags',
     category: 'legumes',
+    imageUrl: LOCAL_ITEM_IMAGES['legume-2'],
     priceGhc: 165.0,
     unit: 'bag',
     location: 'Bolgatanga',
@@ -214,6 +218,7 @@ export const INITIAL_MARKETPLACE_ITEMS: MarketplaceItem[] = [
     id: 'crop-3',
     title: 'Sweet Plantain Bunch',
     category: 'staples',
+    imageUrl: LOCAL_ITEM_IMAGES['crop-3'],
     priceGhc: 18.0,
     unit: 'bunch',
     location: 'Accra',
@@ -451,6 +456,15 @@ export const INITIAL_MARKETPLACE_ITEMS: MarketplaceItem[] = [
     tags: ['Soil', 'Analysis'],
     isAvailable: true,
   },
+];
+
+export const INITIAL_MARKETPLACE_ITEMS: MarketplaceItem[] = [
+  ...SEEDED_MARKETPLACE_ITEMS.map((item) =>
+    getProduceImageUrl(item.title, item.category)
+      ? { ...item, isDemoListing: true }
+      : item
+  ),
+  ...createDemoProduceListings(SEEDED_MARKETPLACE_ITEMS),
 ];
 
 export const MARKET_CATEGORIES: MarketCategoryInfo[] = [

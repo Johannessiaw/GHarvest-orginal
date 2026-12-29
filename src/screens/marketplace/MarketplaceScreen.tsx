@@ -355,10 +355,15 @@ export const MarketplaceScreen: React.FC<MarketplaceScreenProps> = ({
                         alt={item.title}
                         category={item.category}
                       />
-                      {item.isVerified && (
+                      {item.isVerified && !item.isDemoListing && (
                         <span className="absolute left-2 top-2 inline-flex items-center gap-0.5 rounded-md bg-[#194D3D] px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
                           <BadgeCheck className="h-3 w-3 text-[#E2BE67]" />
                           Verified
+                        </span>
+                      )}
+                      {item.isDemoListing && (
+                        <span className="absolute right-2 top-2 rounded-md bg-[#CDA54D] px-1.5 py-0.5 text-[10px] font-extrabold text-[#10221B] shadow">
+                          Demo price
                         </span>
                       )}
                     </div>
@@ -492,18 +497,25 @@ export const MarketplaceScreen: React.FC<MarketplaceScreenProps> = ({
                         alt={item.title}
                         category={item.category}
                       />
-                      {item.isVerified && (
+                      {item.isVerified && !item.isDemoListing && (
                         <span className="absolute left-2 top-2 inline-flex items-center gap-0.5 rounded-md bg-[#194D3D] px-1.5 py-0.5 text-[10px] font-bold text-white">
                           <BadgeCheck className="h-3 w-3 text-[#E2BE67]" />
                           Verified
                         </span>
                       )}
+                      {item.isDemoListing && (
+                        <span className="absolute right-2 top-2 rounded-md bg-[#CDA54D] px-1.5 py-0.5 text-[10px] font-extrabold text-[#10221B]">
+                          Demo price
+                        </span>
+                      )}
                     </div>
                     <div className="p-3">
-                      <div className="flex items-center gap-1 text-[11px] font-semibold text-[#CDA54D]">
-                        <Star className="h-3 w-3 fill-[#CDA54D]" />
-                        <span>{item.rating.toFixed(1)}</span>
-                      </div>
+                      {!item.isDemoListing && (
+                        <div className="flex items-center gap-1 text-[11px] font-semibold text-[#CDA54D]">
+                          <Star className="h-3 w-3 fill-[#CDA54D]" />
+                          <span>{item.rating.toFixed(1)}</span>
+                        </div>
+                      )}
                       <h3 className="mt-1 truncate text-xs font-extrabold text-[#10221B] dark:text-[#F3F5F4]">
                         {item.title}
                       </h3>
@@ -538,14 +550,20 @@ export const MarketplaceScreen: React.FC<MarketplaceScreenProps> = ({
               </div>
               <div className="p-5">
                 <div className="flex flex-wrap items-center gap-2">
-                  {selectedProduct.isVerified && (
+                  {selectedProduct.isVerified && !selectedProduct.isDemoListing && (
                     <span className="inline-flex items-center gap-1 rounded-md bg-[#194D3D]/10 px-2 py-0.5 text-[11px] font-bold text-[#194D3D] dark:bg-[#3AA775]/15 dark:text-[#3AA775]">
                       <BadgeCheck className="h-3.5 w-3.5" /> Verified
                     </span>
                   )}
-                  <span className="inline-flex items-center gap-1 rounded-md bg-[#CDA54D]/15 px-2 py-0.5 text-[11px] font-bold text-[#8A6516] dark:text-[#E2BE67]">
-                    <Star className="h-3 w-3 fill-current" /> {selectedProduct.rating.toFixed(1)}
-                  </span>
+                  {selectedProduct.isDemoListing ? (
+                    <span className="rounded-md bg-[#CDA54D]/20 px-2 py-0.5 text-[11px] font-bold text-[#8A6516] dark:text-[#E2BE67]">
+                      Demo listing
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-md bg-[#CDA54D]/15 px-2 py-0.5 text-[11px] font-bold text-[#8A6516] dark:text-[#E2BE67]">
+                      <Star className="h-3 w-3 fill-current" /> {selectedProduct.rating.toFixed(1)}
+                    </span>
+                  )}
                   <span className="rounded-md bg-[#F5F7F5] px-2 py-0.5 text-[11px] font-semibold text-[#52665A] dark:bg-[#111A16] dark:text-[#AEB7B2]">
                     {selectedProduct.stockAvailable} available
                   </span>
@@ -580,6 +598,12 @@ export const MarketplaceScreen: React.FC<MarketplaceScreenProps> = ({
                   </span>
                 </p>
 
+                {selectedProduct.isDemoListing && (
+                  <p className="mt-2 rounded-xl bg-[#CDA54D]/15 p-3 text-xs leading-relaxed text-[#6D5114] dark:text-[#E2BE67]">
+                    Demo listing: price, stock, seller, and location are sample values for testing, not a live offer.
+                  </p>
+                )}
+
                 <p className="mt-3 text-sm leading-relaxed text-[#52665A] dark:text-[#AEB7B2]">
                   {selectedProduct.description}
                 </p>
@@ -588,7 +612,10 @@ export const MarketplaceScreen: React.FC<MarketplaceScreenProps> = ({
                   <div>
                     <p className="text-sm font-extrabold">{selectedProduct.sellerName}</p>
                     <p className="text-xs text-[#52665A] dark:text-[#AEB7B2]">
-                      {selectedProduct.location} • {selectedProduct.farmerPhone}
+                      {selectedProduct.location}
+                      {selectedProduct.farmerPhone &&
+                        !selectedProduct.isDemoListing &&
+                        ` • ${selectedProduct.farmerPhone}`}
                     </p>
                   </div>
                   <span className="text-xs font-bold text-[#194D3D] dark:text-[#3AA775]">
@@ -731,6 +758,11 @@ export const MarketplaceScreen: React.FC<MarketplaceScreenProps> = ({
                       <p className="text-xs text-[#194D3D] dark:text-[#3AA775]">
                         {formatCurrencyGhc(line.item.priceGhc)} / {line.item.unit}
                       </p>
+                      {line.item.isDemoListing && (
+                        <p className="mt-0.5 text-[10px] font-semibold text-[#8A6516] dark:text-[#E2BE67]">
+                          Demo price and stock
+                        </p>
+                      )}
                       <div className="mt-2 flex items-center gap-2">
                         <button
                           type="button"
@@ -803,6 +835,11 @@ export const MarketplaceScreen: React.FC<MarketplaceScreenProps> = ({
               Standalone mode: placing an order records it locally with status{' '}
               <span className="font-bold">Payment pending</span>. No real payment is charged.
             </div>
+            {(buyNowItem?.isDemoListing || cart.some((line) => line.item.isDemoListing)) && (
+              <div className="rounded-2xl border border-[#CDA54D]/50 bg-[#CDA54D]/12 p-3.5 text-xs text-[#6D5114] dark:text-[#E2BE67]">
+                This checkout contains demo produce. Prices, stock, and seller details are sample values; no real seller order will be placed.
+              </div>
+            )}
 
             <div className="rounded-3xl border border-[#DAE2DB] bg-white p-4 space-y-2.5 dark:border-[#303734] dark:bg-[#171B19]">
               <h2 className="text-sm font-extrabold">Payment method</h2>

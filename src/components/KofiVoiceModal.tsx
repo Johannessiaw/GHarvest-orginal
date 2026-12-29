@@ -55,6 +55,12 @@ export const KofiVoiceModal: React.FC = () => {
   const [reloadMessage, setReloadMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const twiVoices = voices.filter(
+    (voice) => /^tw(?:-|$)|^ak(?:-|$)/i.test(voice.lang) || /twi|akan/i.test(voice.name)
+  );
+  const deviceVoices = lang === 'tw'
+    ? twiVoices
+    : voices.filter((voice) => /^en(?:-|$)/i.test(voice.lang));
 
   useEffect(() => {
     setWorkerDraft(kasaUrl);
@@ -146,17 +152,19 @@ export const KofiVoiceModal: React.FC = () => {
             <button
               type="button"
               onClick={() => setLang('en-GH')}
+              aria-pressed={lang === 'en-GH'}
               className={`rounded-md px-2 py-1 ${
                 lang === 'en-GH'
                   ? 'bg-[#194D3D] text-white dark:bg-[#3AA775] dark:text-[#090B0A]'
                   : 'text-[#52665A] dark:text-[#AEB7B2]'
               }`}
             >
-              en-GH
+              English
             </button>
             <button
               type="button"
               onClick={() => setLang('tw')}
+              aria-pressed={lang === 'tw'}
               className={`rounded-md px-2 py-1 ${
                 lang === 'tw'
                   ? 'bg-[#194D3D] text-white dark:bg-[#3AA775] dark:text-[#090B0A]'
@@ -192,16 +200,18 @@ export const KofiVoiceModal: React.FC = () => {
                 className="w-36 accent-[#194D3D]"
               />
             </div>
-            {voices.length > 0 && (
+            {deviceVoices.length > 0 && (
               <div>
-                <label className="mb-1 block font-semibold">Device TTS voice (browser fallback)</label>
+                <label className="mb-1 block font-semibold">
+                  {lang === 'tw' ? 'Twi' : 'English'} device voice (browser fallback)
+                </label>
                 <select
                   value={voiceURI || ''}
                   onChange={(e) => setVoiceURI(e.target.value || undefined)}
                   className="w-full rounded-lg border border-[#DAE2DB] bg-white px-2.5 py-1.5 text-xs dark:border-[#303734] dark:bg-[#171B19]"
                 >
                   <option value="">Automatic best voice</option>
-                  {voices.map((v) => (
+                  {deviceVoices.map((v) => (
                     <option key={v.voiceURI} value={v.voiceURI}>
                       {v.name} ({v.lang}){v.localService ? ' • local' : ''}
                     </option>
@@ -235,7 +245,7 @@ export const KofiVoiceModal: React.FC = () => {
                 </button>
               </div>
               <p className="mt-1 text-[10px] leading-relaxed text-[#52665A] dark:text-[#AEB7B2]">
-                {kasaStatus.detail} (Browser ASR: {asrSupported ? 'available' : 'unsupported'}, TTS: {ttsSupported ? 'available' : 'unsupported'})
+                {kasaStatus.detail} (Browser ASR API: {asrSupported ? 'available' : 'unsupported'}, {lang === 'tw' ? 'Twi' : 'English'} TTS: {ttsSupported ? 'available' : 'unsupported'})
               </p>
               <button
                 type="button"

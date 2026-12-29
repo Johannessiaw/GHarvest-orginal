@@ -132,9 +132,14 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   const { setDark } = useTheme();
   useStaff(); // ensures provider ordering
 
-  const [prefs, setPrefs] = useState<VoicePrefs>(() =>
-    readStorage<VoicePrefs>(PREFS_KEY, DEFAULT_PREFS)
-  );
+  const [prefs, setPrefs] = useState<VoicePrefs>(() => {
+    const saved = readStorage<Partial<VoicePrefs>>(PREFS_KEY, {});
+    return {
+      ...DEFAULT_PREFS,
+      ...saved,
+      lang: saved.lang === 'en-GH' ? 'en-GH' : 'tw',
+    };
+  });
   const [voices, setVoices] = useState<SpeechVoiceOption[]>([]);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
@@ -216,19 +221,26 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     }));
   }, [addUserListing, allListings, currentUser, orders, userDirectory]);
 
-  const ttsSupported = isTtsSupported() || kasaStatus.ttsStatus === 'ready';
+  const kasaReadyForAsr = kasaStatus.connected && kasaStatus.asrStatus !== 'offline';
+  const kasaReadyForTts = kasaStatus.connected && kasaStatus.ttsStatus !== 'offline';
+  const hasTwiVoice = voices.some(
+    (voice) => /^tw(?:-|$)|^ak(?:-|$)/i.test(voice.lang) || /twi|akan/i.test(voice.name)
+  );
+  const ttsSupported =
+    prefs.lang === 'tw'
+      ? kasaReadyForTts || (isTtsSupported() && hasTwiVoice)
+      : isTtsSupported();
   const asrSupported =
     isAsrSupported() ||
-    (kasaStatus.asrStatus === 'ready' &&
+    (kasaReadyForAsr &&
       typeof navigator !== 'undefined' &&
       Boolean(navigator.mediaDevices?.getUserMedia));
 
-  const kasaReadyForAsr = kasaStatus.connected && kasaStatus.asrStatus !== 'offline';
-  const kasaReadyForTts = kasaStatus.connected && kasaStatus.ttsStatus !== 'offline';
-
   const speechBackendLabel = kasaReadyForAsr || kasaReadyForTts
     ? `Kasa Worker (ASR: ${kasaStatus.asrStatus}, TTS: ${kasaStatus.ttsStatus})`
-    : 'Browser Speech (English only — Kasa Twi worker offline)';
+    : prefs.lang === 'tw'
+      ? 'Kasa Twi worker offline — Twi-capable device speech only'
+      : 'Browser English speech — Kasa worker offline';
 
   const refreshKasaStatus = useCallback(async (overrideUrl?: string) => {
     const target = overrideUrl !== undefined ? overrideUrl : kasaUrl;
@@ -237,8 +249,24 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   }, [kasaUrl]);
 
   useEffect(() => {
-    void refreshKasaStatus(kasaUrl);
-  }, [kasaUrl, refreshKasaStatus]);
+    let retryTimer: number | undefined;
+    let cancelled = false;
+
+    const checkKasaStatus = async () => {
+      const status = await probeKasaWorker(kasaUrl);
+      if (cancelled) return;
+      setKasaStatus(status);
+      if (status.asrStatus !== 'ready' || status.ttsStatus !== 'ready') {
+        retryTimer = window.setTimeout(() => void checkKasaStatus(), 10_000);
+      }
+    };
+
+    void checkKasaStatus();
+    return () => {
+      cancelled = true;
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+    };
+  }, [kasaUrl]);
 
   useEffect(() => {
     writeStorage(PREFS_KEY, prefs);
@@ -276,7 +304,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       stopKasaAudio();
       stopSpeaking();
 
-      const useKasaTts = kasaReadyForTts && Boolean(kasaStatus.url);
+      const useKasaTts = prefs.lang === 'tw' && kasaReadyForTts && Boolean(kasaStatus.url);
       if (useKasaTts) {
         void synthesizeWithKasa(kasaStatus.url, text, prefs.rate, {
           onStart: () => {
@@ -292,7 +320,9 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             if (requestId !== speechRequestIdRef.current) return;
             speechAbortRef.current = null;
             setIsSpeaking(false);
-            setLastError(`${msg} Falling back to browser speech.`);
+            setLastError(
+              `${msg} Falling back to ${prefs.lang === 'tw' ? 'a Twi-capable browser voice' : 'browser speech'}.`
+            );
             speakText(text, {
               lang: prefs.lang,
               rate: prefs.rate,
@@ -470,7 +500,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       sessionId: sessionIdRef.current,
       language: prefs.lang,
       context: buildRemoteContext(),
-      synthesize: kasaReadyForTts,
+      synthesize: prefs.lang === 'tw' && kasaReadyForTts,
       signal: controller.signal,
     }).then((result) => {
       if (id !== speechRequestIdRef.current) return;
@@ -668,7 +698,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             language: prefs.lang,
             message: cleaned,
             context: buildRemoteContext(),
-            synthesize: kasaReadyForTts,
+            synthesize: prefs.lang === 'tw' && kasaReadyForTts,
             signal: controller.signal,
           });
           if (id !== speechRequestIdRef.current) return;
@@ -759,6 +789,19 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     setInterimTranscript('');
   }, []);
 
+  const setLanguage = useCallback((lang: 'en-GH' | 'tw') => {
+    cancelSpeech();
+    voiceRequestIdRef.current += 1;
+    kasaRecRef.current?.abort();
+    kasaRecRef.current = null;
+    asrRef.current?.abort();
+    asrRef.current = null;
+    setIsListening(false);
+    setIsProcessingSpeech(false);
+    setInterimTranscript('');
+    setPrefs((current) => ({ ...current, lang }));
+  }, [cancelSpeech]);
+
   const startListening = useCallback(
     (autoSubmit = true) => {
       stop();
@@ -791,7 +834,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             setInterimTranscript('Transcribing locally with Kasa ASR...');
           },
           context: buildRemoteContext(),
-          synthesize: kasaReadyForTts,
+          synthesize: prefs.lang === 'tw' && kasaReadyForTts,
           onResult: (result) => {
             if (voiceRequestId !== voiceRequestIdRef.current) return;
             setIsProcessingSpeech(false);
@@ -848,7 +891,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         return;
       }
 
-      // 2. Otherwise use real browser-local SpeechRecognition (honestly English-only unless device supplies Twi)
+      // 2. Use browser recognition only with the Twi locale; never switch to English.
       const session = startAsrSession({
         lang: prefs.lang,
         continuous: false,
@@ -951,7 +994,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         kasaStatus,
         speechBackendLabel,
         setKofiOpen,
-        setLang: (lang) => setPrefs((p) => ({ ...p, lang })),
+        setLang: setLanguage,
         setRate: (rate) => setPrefs((p) => ({ ...p, rate })),
         setAutoRead: (autoRead) => setPrefs((p) => ({ ...p, autoRead })),
         setVoiceURI: (voiceURI) => setPrefs((p) => ({ ...p, voiceURI })),

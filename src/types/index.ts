@@ -60,6 +60,7 @@ export interface MarketplaceItem {
   imageUrl?: string;
   imageDataUrl?: string;
   isVerified?: boolean;
+  isDemoListing?: boolean;
   priceGhc: number;
   unit: string;
   location: string;

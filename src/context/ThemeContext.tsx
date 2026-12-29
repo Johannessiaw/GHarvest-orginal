@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { readStorage, writeStorage } from '../lib/storage';
 
 const THEME_KEY = 'gharvest_theme_dark';
+const THEME_DEFAULT_MIGRATION_KEY = 'gharvest_theme_dark_default_v1';
 
 interface ThemeContextValue {
   isDark: boolean;
@@ -12,11 +13,15 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [isDark, setIsDark] = useState<boolean>(() => readStorage<boolean>(THEME_KEY, false));
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    const hasAppliedDarkDefault = readStorage<boolean>(THEME_DEFAULT_MIGRATION_KEY, false);
+    return hasAppliedDarkDefault ? readStorage<boolean>(THEME_KEY, true) : true;
+  });
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
     writeStorage(THEME_KEY, isDark);
+    writeStorage(THEME_DEFAULT_MIGRATION_KEY, true);
   }, [isDark]);
 
   const toggleTheme = useCallback(() => setIsDark((prev) => !prev), []);

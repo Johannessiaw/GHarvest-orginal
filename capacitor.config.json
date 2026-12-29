@@ -1,0 +1,8 @@
+{
+  "appId": "com.johannessiaw.gharvest",
+  "appName": "GHarvest",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

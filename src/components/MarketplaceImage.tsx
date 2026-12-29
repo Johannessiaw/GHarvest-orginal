@@ -10,6 +10,7 @@ import {
   Users,
   ShoppingBasket,
 } from 'lucide-react';
+import { getProduceImageUrl } from '../data/produceImages';
 
 interface MarketplaceImageProps {
   src?: string;
@@ -39,11 +40,12 @@ export const MarketplaceImage: React.FC<MarketplaceImageProps> = ({
   className = 'h-full w-full object-cover',
 }) => {
   const [failed, setFailed] = useState(false);
+  const imageSrc = src || getProduceImageUrl(alt, category);
 
-  if (src && !failed) {
+  if (imageSrc && !failed) {
     return (
       <img
-        src={src}
+        src={imageSrc}
         alt={alt}
         className={className}
         loading="lazy"
