@@ -42,7 +42,9 @@ The Android project requires JDK 21 and Android SDK platform/build-tools 35. The
 npm run apk:debug
 ```
 
-The APK is written to `apk/GHarvest-debug.apk`. It is intended for testing and sideloading, not Play Store release. The APK includes the Kasa Twi TTS model and can synthesize Twi offline. The model is copied into app storage on first use, so allow additional storage space for it.
+The debug APK is available in the [GHarvest Android Offline Twi TTS testing release](https://github.com/Johannessiaw/GHarvest-orginal/releases/download/gharvest-offline-twi-0f07e16/GHarvest-offline-twi-debug.apk). It is intended for testing and sideloading, not Play Store release. The APK includes the Kasa Twi TTS model and can synthesize Twi offline. The model is copied into app storage on first use, so allow additional storage space for it. The APK is excluded from Git because it exceeds the repository's per-file limit.
+
+To build a local debug-signed APK, run `npm run apk:debug`; the output is `apk/GHarvest-debug.apk`.
 
 Android ASR requests the on-device speech recognizer and does not fall back to online recognition. Offline recognition requires Android 12 or later and an installed offline model for the selected language; Twi availability depends on the device's speech service and is not guaranteed. The Kasa ASR model is not bundled because its CTranslate2 runtime is not supported on Android. A Kasa worker is optional for online Kofi features, but Android voice input remains on-device. The `/kasa-api` default is only a development proxy and is not included in the APK.
 
