@@ -311,7 +311,6 @@ export function startAsrSession(options: StartAsrOptions): AsrSession | null {
           maxResults: 1,
           partialResults: false,
           popup: false,
-          offlineOnly: Capacitor.getPlatform() === 'android',
           prompt: options.lang === 'tw' ? 'Speak in Twi' : 'Speak in English',
         });
         if (cancelled) return;

@@ -56,6 +56,7 @@ export const KofiVoiceModal: React.FC = () => {
   const [reloadMessage, setReloadMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const isAndroidPlatform = Capacitor.getPlatform() === 'android';
   const twiVoices = voices.filter(
     (voice) => /^tw(?:-|$)|^ak(?:-|$)/i.test(voice.lang) || /twi|akan/i.test(voice.name)
   );
@@ -249,10 +250,18 @@ export const KofiVoiceModal: React.FC = () => {
               </div>
               <p className="mt-1 text-[10px] leading-relaxed text-[#52665A] dark:text-[#AEB7B2]">
                 {kasaStatus.detail}{' '}
-                {Capacitor.getPlatform() === 'android'
-                  ? "Android voice stays on-device. Bundled Kasa Twi TTS works offline; ASR depends on Android's speech service and an installed Twi language model."
+                {isAndroidPlatform
+                  ? "Android uses the device's speech service for ASR, which may need internet and must support the selected language. Bundled Kasa Twi TTS works offline."
                   : 'Twi speech in the browser requires a reachable Kasa worker or a Twi-capable device voice.'}{' '}
-                (ASR: {asrSupported ? 'available' : 'unsupported'}, {lang === 'tw' ? 'Twi' : 'English'} TTS: {ttsSupported ? 'available' : 'unsupported'})
+                (ASR: {isAndroidPlatform ? 'device service required' : asrSupported ? 'available' : 'unsupported'},{' '}
+                {lang === 'tw' ? 'Twi' : 'English'} TTS:{' '}
+                {isAndroidPlatform
+                  ? lang === 'tw'
+                    ? 'bundled offline voice'
+                    : 'installed device voice required'
+                  : ttsSupported
+                    ? 'available'
+                    : 'unsupported'})
               </p>
               <button
                 type="button"

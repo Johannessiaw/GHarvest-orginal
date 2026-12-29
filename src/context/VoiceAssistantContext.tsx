@@ -240,7 +240,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       Boolean(navigator.mediaDevices?.getUserMedia));
 
   const speechBackendLabel = Capacitor.getPlatform() === 'android' && prefs.lang === 'tw'
-    ? 'Offline Kasa Twi TTS • Android on-device ASR'
+    ? 'Offline Kasa Twi TTS • Android speech service ASR'
     : kasaReadyForAsr || kasaReadyForTts
       ? `Kasa Worker (ASR: ${kasaStatus.asrStatus}, TTS: ${kasaStatus.ttsStatus})`
       : Capacitor.isNativePlatform()
@@ -834,7 +834,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         setIsProcessingSpeech(false);
       }
 
-      // Android voice stays on-device; browser voice can use the optional Kasa worker.
+      // Android uses the device speech service; browser voice can use the optional Kasa worker.
       if (!Capacitor.isNativePlatform() && kasaReadyForAsr && kasaStatus.url) {
         const voiceRequestId = ++voiceRequestIdRef.current;
         const rec = startKasaVoiceTurn({
