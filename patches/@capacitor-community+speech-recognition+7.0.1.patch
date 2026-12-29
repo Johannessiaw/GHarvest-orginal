@@ -1,0 +1,83 @@
+diff --git a/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java b/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
+index a99ea69..836b27d 100644
+--- a/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
++++ b/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
+@@ -81,7 +81,22 @@ public class SpeechRecognition extends Plugin implements Constants {
+         String prompt = call.getString("prompt", null);
+         boolean partialResults = call.getBoolean("partialResults", false);
+         boolean popup = call.getBoolean("popup", false);
+-        beginListening(language, maxResults, prompt, partialResults, popup, call);
++        boolean offlineOnly = call.getBoolean("offlineOnly", false);
++        if (offlineOnly) {
++            if (popup) {
++                call.reject("Offline speech recognition cannot use the system popup.");
++                return;
++            }
++            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
++                call.reject("On-device speech recognition requires Android 12 or later.");
++                return;
++            }
++            if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(bridge.getContext())) {
++                call.reject("On-device speech recognition is unavailable. Install an offline speech model in Android settings.");
++                return;
++            }
++        }
++        beginListening(language, maxResults, prompt, partialResults, popup, offlineOnly, call);
+     }
+ 
+     @PluginMethod
+@@ -157,6 +172,7 @@ public class SpeechRecognition extends Plugin implements Constants {
+         String prompt,
+         final boolean partialResults,
+         boolean showPopup,
++        boolean offlineOnly,
+         PluginCall call
+     ) {
+         Logger.info(getLogTag(), "Beginning to listen for audible speech");
+@@ -168,6 +184,9 @@ public class SpeechRecognition extends Plugin implements Constants {
+         intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, bridge.getActivity().getPackageName());
+         intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partialResults);
+         intent.putExtra("android.speech.extra.DICTATION_MODE", partialResults);
++        if (offlineOnly) {
++            intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
++        }
+ 
+         if (prompt != null) {
+             intent.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt);
+@@ -188,7 +207,9 @@ public class SpeechRecognition extends Plugin implements Constants {
+                             speechRecognizer = null;
+                         }
+ 
+-                        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(bridge.getActivity());
++                        speechRecognizer = offlineOnly
++                            ? SpeechRecognizer.createOnDeviceSpeechRecognizer(bridge.getActivity())
++                            : SpeechRecognizer.createSpeechRecognizer(bridge.getActivity());
+                         SpeechRecognitionListener listener = new SpeechRecognitionListener();
+                         listener.setCall(call);
+                         listener.setPartialResults(partialResults);
+@@ -358,6 +379,12 @@ public class SpeechRecognition extends Plugin implements Constants {
+             case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
+                 message = "No speech input";
+                 break;
++            case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED:
++                message = "This device's offline speech service does not support the selected language.";
++                break;
++            case SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE:
++                message = "The selected offline speech model is not installed. Download it in Android speech settings.";
++                break;
+             default:
+                 message = "Didn't understand, please try again.";
+                 break;
+diff --git a/node_modules/@capacitor-community/speech-recognition/dist/esm/definitions.d.ts b/node_modules/@capacitor-community/speech-recognition/dist/esm/definitions.d.ts
+index a80565c..f4d33bf 100644
+--- a/node_modules/@capacitor-community/speech-recognition/dist/esm/definitions.d.ts
++++ b/node_modules/@capacitor-community/speech-recognition/dist/esm/definitions.d.ts
+@@ -119,4 +119,8 @@ export interface UtteranceOptions {
+      * return partial results if found
+      */
+     partialResults?: boolean;
++    /**
++     * Require Android's on-device recognizer and prefer offline language data.
++     */
++    offlineOnly?: boolean;
+ }

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   Mic,
   MicOff,
@@ -203,7 +204,9 @@ export const KofiVoiceModal: React.FC = () => {
             {deviceVoices.length > 0 && (
               <div>
                 <label className="mb-1 block font-semibold">
-                  {lang === 'tw' ? 'Twi' : 'English'} device voice (browser fallback)
+                  {lang === 'tw' && Capacitor.getPlatform() === 'android'
+                    ? 'Twi offline voice (bundled Kasa model)'
+                    : `${lang === 'tw' ? 'Twi' : 'English'} device voice (browser fallback)`}
                 </label>
                 <select
                   value={voiceURI || ''}
@@ -221,7 +224,7 @@ export const KofiVoiceModal: React.FC = () => {
             )}
             <div className="border-t border-[#DAE2DB] pt-2.5 dark:border-[#303734]">
               <label className="mb-1 block font-semibold">
-                Optional Kasa Twi Speech Worker URL
+                Optional Kasa Speech Worker URL (online AI)
               </label>
               <div className="flex gap-1.5">
                 <input
@@ -245,7 +248,11 @@ export const KofiVoiceModal: React.FC = () => {
                 </button>
               </div>
               <p className="mt-1 text-[10px] leading-relaxed text-[#52665A] dark:text-[#AEB7B2]">
-                {kasaStatus.detail} Android speech recognition uses the device speech service. Kasa Twi models require a reachable HTTPS worker URL. (ASR: {asrSupported ? 'available' : 'unsupported'}, {lang === 'tw' ? 'Twi' : 'English'} TTS: {ttsSupported ? 'available' : 'unsupported'})
+                {kasaStatus.detail}{' '}
+                {Capacitor.getPlatform() === 'android'
+                  ? "Android voice stays on-device. Bundled Kasa Twi TTS works offline; ASR depends on Android's speech service and an installed Twi language model."
+                  : 'Twi speech in the browser requires a reachable Kasa worker or a Twi-capable device voice.'}{' '}
+                (ASR: {asrSupported ? 'available' : 'unsupported'}, {lang === 'tw' ? 'Twi' : 'English'} TTS: {ttsSupported ? 'available' : 'unsupported'})
               </p>
               <button
                 type="button"

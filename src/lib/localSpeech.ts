@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
+import { speakKasaTwiOffline } from './kasaOfflineTts';
 
 export interface SpeechVoiceOption {
   name: string;
@@ -106,6 +107,7 @@ export interface SpeakOptions {
   onStart?: () => void;
   onEnd?: () => void;
   onError?: (err: string) => void;
+  signal?: AbortSignal;
 }
 
 function pickBestVoice(lang: 'en-GH' | 'tw', preferredURI?: string): SpeechSynthesisVoice | null {
@@ -146,6 +148,10 @@ export function speakText(rawText: string, options: SpeakOptions = {}): boolean 
   if (!text) return false;
 
   if (Capacitor.isNativePlatform()) {
+    if (Capacitor.getPlatform() === 'android' && options.lang === 'tw') {
+      void speakKasaTwiOffline(text, options);
+      return true;
+    }
     void speakWithNativeTts(text, options);
     return true;
   }
@@ -305,6 +311,7 @@ export function startAsrSession(options: StartAsrOptions): AsrSession | null {
           maxResults: 1,
           partialResults: false,
           popup: false,
+          offlineOnly: Capacitor.getPlatform() === 'android',
           prompt: options.lang === 'tw' ? 'Speak in Twi' : 'Speak in English',
         });
         if (cancelled) return;

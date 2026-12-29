@@ -51,6 +51,13 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+/android/app/src/main/assets/kasa-twi/model_quantized.onnx
+/android/app/src/main/assets/kasa-twi/model_quantized.onnx.gz
+/android/app/src/main/assets/kasa-twi/model_quantized.onnx.gz.bin
+/android/app/src/main/assets/kasa-twi/model_quantized.onnx.gz.raw
+/android/app/src/main/assets/kasa-twi/model_quantized.onnx.gz.download
+/android/app/src/main/assets/kasa-twi/model_quantized.onnx.gz.bin.raw
+/android/app/src/main/assets/kasa-twi/model_quantized.onnx.gz.bin.download
 /android/.gradle/
 /android/app/build/
 /android/build/

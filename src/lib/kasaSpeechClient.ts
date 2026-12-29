@@ -100,7 +100,7 @@ export async function probeKasaWorker(rawUrl: string): Promise<KasaHealthState> 
       ttsStatus: 'unconfigured',
       modelsWarmedUp: false,
       lastCheckedAt: new Date().toISOString(),
-      detail: 'No local Kasa speech server URL configured. Twi requires the Kasa worker or a Twi-capable device.',
+      detail: 'No optional Kasa speech worker URL configured.',
     };
   }
   if (!isValidHttpUrl(url)) {
@@ -191,7 +191,7 @@ export async function probeKasaWorker(rawUrl: string): Promise<KasaHealthState> 
       ttsStatus: 'offline',
       modelsWarmedUp: false,
       lastCheckedAt: new Date().toISOString(),
-      detail: 'Could not reach local Kasa speech server. Twi requires the Kasa worker or a Twi-capable device.',
+      detail: 'Could not reach the optional Kasa speech worker.',
     };
   } finally {
     window.clearTimeout(timeout);

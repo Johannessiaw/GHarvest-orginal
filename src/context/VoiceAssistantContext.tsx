@@ -68,9 +68,10 @@ interface VoicePrefs {
 }
 
 const PREFS_KEY = 'gharvest_voice_prefs_v2';
+const VOICE_TWI_DEFAULT_MIGRATION_KEY = 'gharvest_voice_twi_default_v1';
 const SESSION_KEY = 'gharvest_kofi_session';
 const DEFAULT_PREFS: VoicePrefs = {
-  lang: 'en-GH',
+  lang: 'tw',
   rate: 0.95,
   autoRead: false,
 };
@@ -135,10 +136,11 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
 
   const [prefs, setPrefs] = useState<VoicePrefs>(() => {
     const saved = readStorage<Partial<VoicePrefs>>(PREFS_KEY, {});
+    const hasAppliedTwiDefault = readStorage<boolean>(VOICE_TWI_DEFAULT_MIGRATION_KEY, false);
     return {
       ...DEFAULT_PREFS,
       ...saved,
-      lang: saved.lang === 'tw' ? 'tw' : 'en-GH',
+      lang: hasAppliedTwiDefault && saved.lang === 'en-GH' ? 'en-GH' : 'tw',
     };
   });
   const [voices, setVoices] = useState<SpeechVoiceOption[]>([]);
@@ -237,13 +239,15 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       typeof navigator !== 'undefined' &&
       Boolean(navigator.mediaDevices?.getUserMedia));
 
-  const speechBackendLabel = kasaReadyForAsr || kasaReadyForTts
-    ? `Kasa Worker (ASR: ${kasaStatus.asrStatus}, TTS: ${kasaStatus.ttsStatus})`
-    : Capacitor.isNativePlatform()
-      ? 'Android device speech — Kasa worker offline'
-      : prefs.lang === 'tw'
-        ? 'Kasa Twi worker offline — Twi-capable device speech only'
-        : 'Browser English speech — Kasa worker offline';
+  const speechBackendLabel = Capacitor.getPlatform() === 'android' && prefs.lang === 'tw'
+    ? 'Offline Kasa Twi TTS • Android on-device ASR'
+    : kasaReadyForAsr || kasaReadyForTts
+      ? `Kasa Worker (ASR: ${kasaStatus.asrStatus}, TTS: ${kasaStatus.ttsStatus})`
+      : Capacitor.isNativePlatform()
+        ? 'Android device speech — Kasa worker offline'
+        : prefs.lang === 'tw'
+          ? 'Kasa Twi worker offline — Twi-capable device speech only'
+          : 'Browser English speech — Kasa worker offline';
 
   const refreshKasaStatus = useCallback(async (overrideUrl?: string) => {
     const target = overrideUrl !== undefined ? overrideUrl : kasaUrl;
@@ -273,6 +277,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
 
   useEffect(() => {
     writeStorage(PREFS_KEY, prefs);
+    writeStorage(VOICE_TWI_DEFAULT_MIGRATION_KEY, true);
   }, [prefs]);
 
   useEffect(() => {
@@ -307,7 +312,8 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       stopKasaAudio();
       stopSpeaking();
 
-      const useKasaTts = prefs.lang === 'tw' && kasaReadyForTts && Boolean(kasaStatus.url);
+      const useKasaTts =
+        !Capacitor.isNativePlatform() && prefs.lang === 'tw' && kasaReadyForTts && Boolean(kasaStatus.url);
       if (useKasaTts) {
         void synthesizeWithKasa(kasaStatus.url, text, prefs.rate, {
           onStart: () => {
@@ -330,6 +336,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
               lang: prefs.lang,
               rate: prefs.rate,
               voiceURI: prefs.voiceURI,
+              signal: controller.signal,
               onStart: () => {
                 if (requestId === speechRequestIdRef.current) setIsSpeaking(true);
               },
@@ -351,6 +358,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         lang: prefs.lang,
         rate: prefs.rate,
         voiceURI: prefs.voiceURI,
+        signal: controller.signal,
         onStart: () => {
           if (requestId === speechRequestIdRef.current) setIsSpeaking(true);
         },
@@ -463,7 +471,13 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
 
   const playBackendAudio = useCallback(
     (audioBase64: string | undefined, mimeType: string | undefined, requestId: number) => {
-      if (requestId !== speechRequestIdRef.current || !audioBase64) return false;
+      if (
+        Capacitor.getPlatform() === 'android' ||
+        requestId !== speechRequestIdRef.current ||
+        !audioBase64
+      ) {
+        return false;
+      }
       stopKasaAudio();
       stopSpeaking();
       speechAbortRef.current = null;
@@ -503,7 +517,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       sessionId: sessionIdRef.current,
       language: prefs.lang,
       context: buildRemoteContext(),
-      synthesize: prefs.lang === 'tw' && kasaReadyForTts,
+      synthesize: !Capacitor.isNativePlatform() && prefs.lang === 'tw' && kasaReadyForTts,
       signal: controller.signal,
     }).then((result) => {
       if (id !== speechRequestIdRef.current) return;
@@ -701,7 +715,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             language: prefs.lang,
             message: cleaned,
             context: buildRemoteContext(),
-            synthesize: prefs.lang === 'tw' && kasaReadyForTts,
+            synthesize: !Capacitor.isNativePlatform() && prefs.lang === 'tw' && kasaReadyForTts,
             signal: controller.signal,
           });
           if (id !== speechRequestIdRef.current) return;
@@ -820,8 +834,8 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         setIsProcessingSpeech(false);
       }
 
-      // 1. Prefer the REAL local Python Kasa ASR/TTS worker when connected
-      if (kasaReadyForAsr && kasaStatus.url) {
+      // Android voice stays on-device; browser voice can use the optional Kasa worker.
+      if (!Capacitor.isNativePlatform() && kasaReadyForAsr && kasaStatus.url) {
         const voiceRequestId = ++voiceRequestIdRef.current;
         const rec = startKasaVoiceTurn({
           url: kasaStatus.url,
@@ -837,7 +851,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             setInterimTranscript('Transcribing locally with Kasa ASR...');
           },
           context: buildRemoteContext(),
-          synthesize: prefs.lang === 'tw' && kasaReadyForTts,
+          synthesize: !Capacitor.isNativePlatform() && prefs.lang === 'tw' && kasaReadyForTts,
           onResult: (result) => {
             if (voiceRequestId !== voiceRequestIdRef.current) return;
             setIsProcessingSpeech(false);
