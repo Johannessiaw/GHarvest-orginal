@@ -32,6 +32,10 @@ export default defineConfig({
         find: /^onnxruntime-web$/,
         replacement: path.resolve(__dirname, 'node_modules/onnxruntime-web/dist/ort.min.mjs'),
       },
+      {
+        find: /^onnxruntime-web\/webgpu$/,
+        replacement: path.resolve(__dirname, 'node_modules/onnxruntime-web/dist/ort.webgpu.min.mjs'),
+      },
     ],
   },
   optimizeDeps: {
@@ -41,6 +45,10 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 3000,
     allowedHosts: true,
+    headers: {
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Embedder-Policy': 'credentialless',
+    },
     proxy: {
       '/kasa-api': {
         target: 'http://127.0.0.1:3001',
@@ -56,5 +64,9 @@ export default defineConfig({
   preview: {
     host: '0.0.0.0',
     port: 3000,
+    headers: {
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Embedder-Policy': 'credentialless',
+    },
   },
 });

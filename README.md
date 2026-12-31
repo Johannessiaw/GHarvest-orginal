@@ -34,9 +34,11 @@ Type-check:
 npm run lint
 ```
 
+Chrome/web Kasa TTS tries WebGPU and falls back to WASM. The Vite dev and preview servers enable cross-origin isolation for multithreaded WASM; production hosting must also send `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` for that fallback to use multiple threads.
+
 ## Android APK
 
-The Android project requires JDK 21 and Android SDK platform/build-tools 35. The APK build downloads the pinned Kasa Twi TTS ONNX model and verifies its SHA-256 before bundling it. Build a debug-signed APK with:
+The Android project requires JDK 21 and Android SDK platform/build-tools 35. The Android Gradle build downloads the pinned Kasa Twi TTS ONNX model if it is not already present, verifies its SHA-256, and bundles it into the APK. End users do not download a separate TTS pack; the app extracts the bundled model locally on first use. A fresh build machine needs internet access once to fetch the model. Build a debug-signed APK with:
 
 ```bash
 npm run apk:debug
@@ -46,7 +48,7 @@ The debug APK is available in the [GHarvest Android Offline Twi TTS testing rele
 
 To build a local debug-signed APK, run `npm run apk:debug`; the output is `apk/GHarvest-debug.apk`.
 
-The APK supports Android 6.0 (API 23) and later, matching the Capacitor Android minimum. Android voice input uses the device's standard speech-recognition service instead of requiring Android 12's on-device-only API. That service may require internet access, and recognition works only for languages it supports; Twi support is not guaranteed and requires a compatible Twi model/service on the device. The Kasa ASR model is not bundled because its CTranslate2 runtime is not supported on Android, and Android microphone input is not routed through the optional Kasa worker. The bundled Kasa Twi TTS model works offline; English TTS depends on a compatible voice installed on the device. No APK can support every Android release or guarantee ASR/TTS when the device lacks the required system speech service or voice.
+The APK supports Android 6.0 (API 23) and later, matching the Capacitor Android minimum. To enable bundled Kasa ASR, add a compatible sherpa-onnx AAR to `android/app/libs/` and `encoder.int8.onnx`, `decoder.int8.onnx`, and `tokens.txt` to `android/app/src/main/assets/kasa-twi-asr/`. The APK copies these assets into app-private storage and loads them locally; these ASR assets are not present in this checkout, so its APK currently supports bundled TTS but not Kasa ASR. The bundled Kasa Twi TTS model works offline; English TTS depends on a compatible voice installed on the device.
 
 ## Optional Environment Variables
 

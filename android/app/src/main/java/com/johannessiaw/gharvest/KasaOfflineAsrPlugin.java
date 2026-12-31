@@ -63,6 +63,7 @@ public class KasaOfflineAsrPlugin extends Plugin {
     private final ExecutorService asrExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService downloadExecutor = Executors.newSingleThreadExecutor();
     private final Object recognizerLock = new Object();
+    private final Object modelInstallLock = new Object();
     private final Object recordLock = new Object();
     private final AtomicBoolean downloadInProgress = new AtomicBoolean(false);
     private final AtomicBoolean cancelDownloadRequested = new AtomicBoolean(false);
@@ -85,6 +86,7 @@ public class KasaOfflineAsrPlugin extends Plugin {
     public void load() {
         super.load();
         refreshStatus();
+        prepareBundledModelInBackground();
     }
 
     @PluginMethod
@@ -112,6 +114,33 @@ public class KasaOfflineAsrPlugin extends Plugin {
             downloadPercent = 100;
             emitStatus();
             call.resolve(buildStatusObject());
+            return;
+        }
+
+        if (hasBundledModelAssets()) {
+            if (!downloadInProgress.compareAndSet(false, true)) {
+                call.resolve(buildStatusObject());
+                return;
+            }
+            downloadExecutor.execute(() -> {
+                try {
+                    installBundledModelAssets();
+                    markModelReady();
+                    emitStatus();
+                    warmupInBackground();
+                    call.resolve(buildStatusObject());
+                } catch (Exception error) {
+                    currentStatus = "error";
+                    lastErrorMessage =
+                        error.getMessage() == null
+                            ? "Could not install the bundled Kasa ASR model."
+                            : error.getMessage();
+                    emitStatus();
+                    call.reject(lastErrorMessage, error);
+                } finally {
+                    downloadInProgress.set(false);
+                }
+            });
             return;
         }
 
@@ -266,11 +295,35 @@ public class KasaOfflineAsrPlugin extends Plugin {
             return;
         }
         if (!areModelFilesPresent()) {
-            call.reject(
-                "Kasa Twi ASR pack is not downloaded yet. Open Kofi settings to download it."
-            );
+            if (!hasBundledModelAssets()) {
+                call.reject("Kasa Twi ASR model is not bundled or installed in this APK.");
+                return;
+            }
+            downloadExecutor.execute(() -> {
+                try {
+                    installBundledModelAssets();
+                    markModelReady();
+                    emitStatus();
+                    getActivity().runOnUiThread(() -> startRecordingWithPermission(call));
+                } catch (Exception error) {
+                    currentStatus = "error";
+                    lastErrorMessage =
+                        error.getMessage() == null
+                            ? "Could not install the bundled Kasa ASR model."
+                            : error.getMessage();
+                    emitStatus();
+                    call.reject(
+                        lastErrorMessage,
+                        error
+                    );
+                }
+            });
             return;
         }
+        startRecordingWithPermission(call);
+    }
+
+    private void startRecordingWithPermission(PluginCall call) {
         if (getPermissionState("microphone") != PermissionState.GRANTED) {
             requestPermissionForAlias("microphone", call, "handleMicPermissionResult");
             return;
@@ -415,7 +468,7 @@ public class KasaOfflineAsrPlugin extends Plugin {
 
     @PluginMethod
     public void warmup(PluginCall call) {
-        if (!isSherpaRuntimeAvailable() || !areModelFilesPresent()) {
+        if (!isSherpaRuntimeAvailable() || (!areModelFilesPresent() && !hasBundledModelAssets())) {
             JSObject obj = new JSObject();
             obj.put("warmedUp", false);
             call.resolve(obj);
@@ -424,6 +477,9 @@ public class KasaOfflineAsrPlugin extends Plugin {
         final String whisperLang = "en-GH".equals(call.getString("language", "tw")) ? "en" : "";
         asrExecutor.execute(() -> {
             try {
+                if (!areModelFilesPresent()) {
+                    installBundledModelAssets();
+                }
                 getOrCreateRecognizer(whisperLang);
                 JSObject obj = new JSObject();
                 obj.put("warmedUp", true);
@@ -468,7 +524,15 @@ public class KasaOfflineAsrPlugin extends Plugin {
             totalBytes = bytes;
             downloadPercent = 100;
             lastErrorMessage = "";
-        } else if (!"error".equals(currentStatus)) {
+        } else if ("error".equals(currentStatus)) {
+            downloadedBytes = 0L;
+        } else if (hasBundledModelAssets()) {
+            currentStatus = "bundled";
+            downloadedBytes = 0L;
+            totalBytes = ESTIMATED_MODEL_BYTES;
+            downloadPercent = 0;
+            lastErrorMessage = "";
+        } else {
             currentStatus = "not_downloaded";
             downloadedBytes = 0L;
             totalBytes = ESTIMATED_MODEL_BYTES;
@@ -480,10 +544,12 @@ public class KasaOfflineAsrPlugin extends Plugin {
         JSObject obj = new JSObject();
         boolean runtimeOk = isSherpaRuntimeAvailable();
         boolean filesOk = areModelFilesPresent();
+        boolean bundledAssets = hasBundledModelAssets();
         obj.put("status", currentStatus);
         obj.put("runtimeAvailable", runtimeOk);
         obj.put("downloaded", filesOk);
-        obj.put("ready", runtimeOk && filesOk);
+        obj.put("hasBundledAsset", bundledAssets);
+        obj.put("ready", runtimeOk && (filesOk || ("bundled".equals(currentStatus) && bundledAssets)));
         obj.put("downloadedBytes", downloadedBytes);
         obj.put("totalBytes", totalBytes);
         obj.put("percent", downloadPercent);
@@ -515,6 +581,115 @@ public class KasaOfflineAsrPlugin extends Plugin {
         File dec = new File(dir, DECODER_NAME);
         File tok = new File(dir, TOKENS_NAME);
         return enc.isFile() && enc.length() > 1024L && dec.isFile() && dec.length() > 1024L && tok.isFile() && tok.length() > 64L;
+    }
+
+    private boolean hasBundledModelAssets() {
+        try (
+            InputStream encoder = getContext().getAssets().open(MODEL_DIR_NAME + "/" + ENCODER_NAME);
+            InputStream decoder = getContext().getAssets().open(MODEL_DIR_NAME + "/" + DECODER_NAME);
+            InputStream tokens = getContext().getAssets().open(MODEL_DIR_NAME + "/" + TOKENS_NAME)
+        ) {
+            return encoder.read() != -1 && decoder.read() != -1 && tokens.read() != -1;
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    private void prepareBundledModelInBackground() {
+        if (!isSherpaRuntimeAvailable() || !hasBundledModelAssets() || areModelFilesPresent()) return;
+        if (!downloadInProgress.compareAndSet(false, true)) return;
+        downloadExecutor.execute(() -> {
+            try {
+                installBundledModelAssets();
+                markModelReady();
+                emitStatus();
+                warmupInBackground();
+            } catch (Exception error) {
+                currentStatus = "error";
+                lastErrorMessage =
+                    error.getMessage() == null
+                        ? "Could not install the bundled Kasa ASR model."
+                        : error.getMessage();
+                emitStatus();
+            } finally {
+                downloadInProgress.set(false);
+            }
+        });
+    }
+
+    private void markModelReady() {
+        currentStatus = "ready";
+        downloadedBytes = getExistingModelBytes();
+        totalBytes = downloadedBytes;
+        downloadPercent = 100;
+        lastErrorMessage = "";
+    }
+
+    private void installBundledModelAssets() throws IOException {
+        synchronized (modelInstallLock) {
+            if (areModelFilesPresent()) return;
+            if (!hasBundledModelAssets()) {
+                throw new IOException("Bundled Kasa ASR assets are missing from the APK.");
+            }
+
+            File dir = getModelDir();
+            if (!dir.exists() && !dir.mkdirs()) {
+                throw new IOException("Could not create Kasa ASR model folder.");
+            }
+
+            String[] names = { ENCODER_NAME, DECODER_NAME, TOKENS_NAME };
+            long[] minimumBytes = { 1024L * 1024L, 1024L * 1024L, 64L };
+            File[] staged = new File[names.length];
+            try {
+                for (int i = 0; i < names.length; i++) {
+                    staged[i] = copyBundledAsset(names[i], minimumBytes[i]);
+                }
+                for (int i = 0; i < names.length; i++) {
+                    File target = new File(dir, names[i]);
+                    if (target.exists() && !target.delete()) {
+                        throw new IOException("Could not replace bundled Kasa ASR model file.");
+                    }
+                    if (!staged[i].renameTo(target)) {
+                        throw new IOException("Could not save bundled Kasa ASR model file.");
+                    }
+                    staged[i] = null;
+                }
+            } finally {
+                for (File temp : staged) {
+                    if (temp != null && temp.exists()) temp.delete();
+                }
+            }
+        }
+    }
+
+    private File copyBundledAsset(String name, long minimumBytes) throws IOException {
+        File temp = new File(getModelDir(), name + ".bundle");
+        if (temp.exists() && !temp.delete()) {
+            throw new IOException("Could not prepare bundled Kasa ASR model file.");
+        }
+        long copied = 0L;
+        try (
+            InputStream input = new BufferedInputStream(
+                getContext().getAssets().open(MODEL_DIR_NAME + "/" + name),
+                64 * 1024
+            );
+            BufferedOutputStream output = new BufferedOutputStream(new FileOutputStream(temp), 64 * 1024)
+        ) {
+            byte[] buffer = new byte[64 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                output.write(buffer, 0, count);
+                copied += count;
+            }
+        } catch (IOException error) {
+            temp.delete();
+            throw error;
+        }
+        if (copied < minimumBytes) {
+            temp.delete();
+            throw new IOException("Bundled Kasa ASR model file is incomplete: " + name);
+        }
+        return temp;
     }
 
     private long getExistingModelBytes() {
@@ -801,6 +976,9 @@ public class KasaOfflineAsrPlugin extends Plugin {
     private void warmupInBackground() {
         asrExecutor.execute(() -> {
             try {
+                if (isSherpaRuntimeAvailable() && !areModelFilesPresent() && hasBundledModelAssets()) {
+                    installBundledModelAssets();
+                }
                 if (isSherpaRuntimeAvailable() && areModelFilesPresent()) {
                     getOrCreateRecognizer("");
                 }

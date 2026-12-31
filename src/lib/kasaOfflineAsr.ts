@@ -2,6 +2,7 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 
 export type OfflineAsrState =
   | 'not_downloaded'
+  | 'bundled'
   | 'downloading'
   | 'verifying'
   | 'ready'
@@ -13,6 +14,7 @@ export interface OfflineAsrStatus {
   status: OfflineAsrState;
   runtimeAvailable: boolean;
   downloaded: boolean;
+  hasBundledAsset: boolean;
   ready: boolean;
   downloadedBytes: number;
   totalBytes: number;
@@ -54,6 +56,7 @@ const DEFAULT_ASR_STATUS: OfflineAsrStatus = {
   status: 'unsupported',
   runtimeAvailable: false,
   downloaded: false,
+  hasBundledAsset: false,
   ready: false,
   downloadedBytes: 0,
   totalBytes: 55 * 1024 * 1024,

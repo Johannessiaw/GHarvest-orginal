@@ -289,7 +289,9 @@ export const KofiVoiceModal: React.FC = () => {
                   <div className="min-w-0">
                     <p className="font-semibold">Kasa Twi Voice (TTS)</p>
                     <p className="text-[10px] text-[#52665A] dark:text-[#AEB7B2]">
-                      {offlineTtsStatus.status === 'ready'
+                      {offlineTtsStatus.hasBundledAsset && offlineTtsStatus.status !== 'error'
+                        ? 'Included in APK • ready offline'
+                        : offlineTtsStatus.status === 'ready'
                         ? `Ready offline • ${formatMb(offlineTtsStatus.totalBytes)}`
                         : offlineTtsStatus.status === 'bundled'
                           ? 'Pre-bundled — unpacks on first speak'
@@ -310,7 +312,7 @@ export const KofiVoiceModal: React.FC = () => {
                     >
                       Cancel
                     </button>
-                  ) : offlineTtsStatus.downloaded ? (
+                  ) : offlineTtsStatus.hasBundledAsset && offlineTtsStatus.status !== 'error' ? null : offlineTtsStatus.downloaded ? (
                     <button
                       type="button"
                       onClick={() => void deleteOfflineTts()}
@@ -326,7 +328,7 @@ export const KofiVoiceModal: React.FC = () => {
                       className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#194D3D] px-2.5 py-1 text-[10px] font-bold text-white dark:bg-[#3AA775] dark:text-[#090B0A]"
                     >
                       <Download className="h-3 w-3" />
-                      Download
+                      {offlineTtsStatus.status === 'error' ? 'Retry' : 'Download'}
                     </button>
                   )}
                 </div>
@@ -348,9 +350,11 @@ export const KofiVoiceModal: React.FC = () => {
                       <p className="font-semibold">Kasa Twi Listening (ASR)</p>
                       <p className="text-[10px] text-[#52665A] dark:text-[#AEB7B2]">
                         {offlineAsrStatus.status === 'runtime_missing'
-                          ? 'Needs sherpa-onnx AAR in android/app/libs/ + APK rebuild.'
+                          ? 'Needs sherpa-onnx runtime and bundled ASR model assets in the APK.'
                           : offlineAsrStatus.status === 'ready'
                             ? `Ready offline • ${formatMb(offlineAsrStatus.totalBytes)}`
+                            : offlineAsrStatus.status === 'bundled'
+                              ? 'Included in APK • initializing offline'
                             : offlineAsrStatus.status === 'downloading'
                               ? `Downloading ${offlineAsrStatus.percent}% (${formatMb(offlineAsrStatus.downloadedBytes)})`
                               : offlineAsrStatus.status === 'verifying'
@@ -368,7 +372,7 @@ export const KofiVoiceModal: React.FC = () => {
                       >
                         Cancel
                       </button>
-                    ) : offlineAsrStatus.downloaded ? (
+                    ) : offlineAsrStatus.hasBundledAsset && offlineAsrStatus.status !== 'error' ? null : offlineAsrStatus.downloaded ? (
                       <button
                         type="button"
                         onClick={() => void deleteOfflineAsr()}
@@ -384,7 +388,7 @@ export const KofiVoiceModal: React.FC = () => {
                         className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#194D3D] px-2.5 py-1 text-[10px] font-bold text-white dark:bg-[#3AA775] dark:text-[#090B0A]"
                       >
                         <Download className="h-3 w-3" />
-                        Download
+                        {offlineAsrStatus.status === 'error' ? 'Retry' : 'Download'}
                       </button>
                     ) : null}
                   </div>

@@ -207,6 +207,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     status: Capacitor.getPlatform() === 'android' ? 'not_downloaded' : 'unsupported',
     runtimeAvailable: false,
     downloaded: false,
+    hasBundledAsset: false,
     ready: false,
     downloadedBytes: 0,
     totalBytes: 55 * 1024 * 1024,

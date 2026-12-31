@@ -44,6 +44,15 @@ dependencies {
     implementation project(':capacitor-cordova-android-plugins')
 }
 
+tasks.register('prepareKasaTtsModel', Exec) {
+    workingDir rootProject.projectDir.parentFile
+    commandLine 'node', 'scripts/prepare-kasa-twi-tts.mjs'
+}
+
+tasks.named('preBuild').configure {
+    dependsOn tasks.named('prepareKasaTtsModel')
+}
+
 apply from: 'capacitor.build.gradle'
 
 try {

@@ -288,8 +288,8 @@ function splitIntoChunks(text: string): string[] {
 
   const chunks: string[] = [];
   for (const clause of rawClauses) {
-    // Keep the very first chunk extra short (~60 chars) so speech starts fast.
-    const maxLen = chunks.length === 0 ? 60 : 90;
+    // Keep the first chunk short to reduce time to first audio.
+    const maxLen = chunks.length === 0 ? 36 : 90;
     let remaining = clause.trim();
     while (remaining.length > maxLen) {
       let splitAt = remaining.lastIndexOf(' ', maxLen);

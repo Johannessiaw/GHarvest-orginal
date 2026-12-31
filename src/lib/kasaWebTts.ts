@@ -38,12 +38,16 @@ let currentStatus: OfflineTtsStatus = {
 };
 
 let downloadAbortController: AbortController | null = null;
-let ortModulePromise: Promise<typeof import('onnxruntime-web')> | null = null;
+type OrtModule = typeof import('onnxruntime-web');
+
+let ortWasmModulePromise: Promise<OrtModule> | null = null;
+let ortWebGpuModulePromise: Promise<OrtModule> | null = null;
 let ortSessionPromise: Promise<{
-  ort: typeof import('onnxruntime-web');
+  ort: OrtModule;
   session: import('onnxruntime-web').InferenceSession;
 }> | null = null;
 let ortSession: import('onnxruntime-web').InferenceSession | null = null;
+let ortSessionModule: OrtModule | null = null;
 let sessionWarmedUp = false;
 let audioCtx: AudioContext | null = null;
 let activeSource: AudioBufferSourceNode | null = null;
@@ -320,6 +324,7 @@ export async function deleteWebKasaTtsModel(): Promise<OfflineTtsStatus> {
     }
     ortSession = null;
   }
+  ortSessionModule = null;
   if (isCacheSupported()) {
     try {
       const cache = await caches.open(CACHE_NAME);
@@ -340,36 +345,41 @@ export async function deleteWebKasaTtsModel(): Promise<OfflineTtsStatus> {
   });
 }
 
-async function loadOrt(): Promise<typeof import('onnxruntime-web')> {
-  if (!ortModulePromise) {
-    ortModulePromise = import('onnxruntime-web').then((ort) => {
-      ort.env.wasm.wasmPaths = ORT_WASM_CDN;
-      ort.env.wasm.simd = true;
-      ort.env.logLevel = 'error';
-      // Multi-threaded WASM requires SharedArrayBuffer (crossOriginIsolated); use safely when available.
-      const hw = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2;
-      ort.env.wasm.numThreads =
-        typeof self !== 'undefined' && self.crossOriginIsolated ? Math.min(4, Math.max(2, hw - 1)) : 1;
-      return ort;
-    });
+function configureOrt<T extends OrtModule>(ort: T): T {
+  ort.env.wasm.wasmPaths = ORT_WASM_CDN;
+  ort.env.wasm.simd = true;
+  ort.env.logLevel = 'error';
+  // Multi-threaded WASM requires SharedArrayBuffer (crossOriginIsolated).
+  const hw = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2;
+  ort.env.wasm.numThreads =
+    typeof self !== 'undefined' && self.crossOriginIsolated ? Math.min(4, Math.max(2, hw - 1)) : 1;
+  return ort;
+}
+
+async function loadOrt(useWebGpu: boolean): Promise<OrtModule> {
+  if (useWebGpu) {
+    ortWebGpuModulePromise ??= import('onnxruntime-web/webgpu').then(configureOrt);
+    return ortWebGpuModulePromise;
   }
-  return ortModulePromise;
+  ortWasmModulePromise ??= import('onnxruntime-web').then(configureOrt);
+  return ortWasmModulePromise;
 }
 
 async function ensureSession(preloadedBytes?: Uint8Array): Promise<{
-  ort: typeof import('onnxruntime-web');
+  ort: OrtModule;
   session: import('onnxruntime-web').InferenceSession;
 }> {
   if (ortSession) {
-    const ort = await loadOrt();
-    return { ort, session: ortSession };
+    if (!ortSessionModule) {
+      throw new Error('ONNX TTS runtime is missing for the active session.');
+    }
+    return { ort: ortSessionModule, session: ortSession };
   }
   if (ortSessionPromise) {
     return ortSessionPromise;
   }
 
   ortSessionPromise = (async () => {
-    const ort = await loadOrt();
     let modelBytes = preloadedBytes;
     if (!modelBytes) {
       if (!isCacheSupported()) {
@@ -383,14 +393,40 @@ async function ensureSession(preloadedBytes?: Uint8Array): Promise<{
       modelBytes = new Uint8Array(await match.arrayBuffer());
     }
 
-    const session = await ort.InferenceSession.create(modelBytes, {
-      executionProviders: ['wasm'],
+    const sessionOptions = {
       graphOptimizationLevel: 'all',
       enableCpuMemArena: true,
       enableMemPattern: true,
       logSeverityLevel: 3,
-    });
+    } as const;
+    let ort: OrtModule;
+    let session: import('onnxruntime-web').InferenceSession;
+
+    if (typeof navigator !== 'undefined' && 'gpu' in navigator) {
+      try {
+        ort = await loadOrt(true);
+        session = await ort.InferenceSession.create(modelBytes, {
+          ...sessionOptions,
+          executionProviders: ['webgpu', 'wasm'],
+        });
+      } catch (error) {
+        console.warn('WebGPU TTS initialization failed; falling back to WASM.', error);
+        ort = await loadOrt(false);
+        session = await ort.InferenceSession.create(modelBytes, {
+          ...sessionOptions,
+          executionProviders: ['wasm'],
+        });
+      }
+    } else {
+      ort = await loadOrt(false);
+      session = await ort.InferenceSession.create(modelBytes, {
+        ...sessionOptions,
+        executionProviders: ['wasm'],
+      });
+    }
+
     ortSession = session;
+    ortSessionModule = ort;
     return { ort, session };
   })().catch((err) => {
     ortSessionPromise = null;
@@ -417,7 +453,8 @@ export async function warmupWebKasaTts(preloadedBytes?: Uint8Array): Promise<voi
     const ids = new ort.Tensor('int64', BigInt64Array.from([0n, 8n, 0n]), [1, 3]);
     const mask = new ort.Tensor('int64', BigInt64Array.from([1n, 1n, 1n]), [1, 3]);
     try {
-      await session.run({ input_ids: ids, attention_mask: mask });
+      const outputs = await session.run({ input_ids: ids, attention_mask: mask });
+      for (const output of Object.values(outputs)) output.dispose();
     } finally {
       ids.dispose();
       mask.dispose();
@@ -429,7 +466,7 @@ export async function warmupWebKasaTts(preloadedBytes?: Uint8Array): Promise<voi
 }
 
 async function synthesizeChunk(
-  ort: typeof import('onnxruntime-web'),
+  ort: OrtModule,
   session: import('onnxruntime-web').InferenceSession,
   ids: number[]
 ): Promise<Float32Array> {
@@ -449,13 +486,17 @@ async function synthesizeChunk(
       input_ids: idTensor,
       attention_mask: maskTensor,
     });
-    const firstOutput = result[session.outputNames[0]];
-    // Copy out of WASM heap so it remains valid after tensor disposal and across LRU cache.
-    const raw = firstOutput.data as Float32Array;
-    const copy = new Float32Array(raw.length);
-    copy.set(raw);
-    setCachedWaveform(cacheKey, copy);
-    return copy;
+    try {
+      const firstOutput = result[session.outputNames[0]];
+      // Copy out of WASM heap so it remains valid after tensor disposal and across LRU cache.
+      const raw = firstOutput.data as Float32Array;
+      const copy = new Float32Array(raw.length);
+      copy.set(raw);
+      setCachedWaveform(cacheKey, copy);
+      return copy;
+    } finally {
+      for (const output of Object.values(result)) output.dispose();
+    }
   } finally {
     idTensor.dispose();
     maskTensor.dispose();
