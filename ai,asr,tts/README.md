@@ -58,7 +58,10 @@ performs a TypeScript check. Run the Python tests with
 - `POST /api/v1/voice` — audio transcription, conversation, and WAV response.
 - `POST /api/v1/system/reload` — reload `.env`, local knowledge/state, and
   speech models without restarting the HTTP server.
-- `GET /ws/live-voice` — WebSocket events for live voice turns.
+- `GET /ws/live-voice` — WebSocket events for live voice turns; synthesized
+  replies are sent sentence by sentence so playback can start before the full
+  response has finished generating. Send `synthesize: false` on an `audio_turn`
+  to use ASR and conversation without server audio.
 
 Configure browser origins with `CORS_ORIGINS` as a comma-separated list. This
 server does not include authentication; expose it only on a trusted network.

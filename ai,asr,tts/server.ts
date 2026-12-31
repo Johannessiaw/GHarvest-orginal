@@ -865,6 +865,7 @@ wss.on("connection", (ws: WebSocket) => {
     audioB64: string,
     audioFormat: string,
     generation: number,
+    synthesize: boolean,
   ): Promise<void> => {
     try {
       const rawAudio = decodeStrictBase64(audioB64);
@@ -976,21 +977,23 @@ wss.on("connection", (ws: WebSocket) => {
       });
       sendEvent({ type: "ai_action", ...actionPayload(action) });
 
-      const sentences = splitSentences(action.spokenReply);
-      for (let index = 0; index < sentences.length; index += 1) {
-        if (generation !== session.generation) return;
-        const wavBytes = await tts.synthesize(sentences[index]);
-        if (generation !== session.generation) return;
-        if (wavBytes.length === 0) {
-          throw new Error("TTS returned no audio for a reply sentence.");
+      if (synthesize) {
+        const sentences = splitSentences(action.spokenReply);
+        for (let index = 0; index < sentences.length; index += 1) {
+          if (generation !== session.generation) return;
+          const wavBytes = await tts.synthesize(sentences[index]);
+          if (generation !== session.generation) return;
+          if (wavBytes.length === 0) {
+            throw new Error("TTS returned no audio for a reply sentence.");
+          }
+          sendEvent({
+            type: "audio_chunk",
+            index,
+            is_last: index === sentences.length - 1,
+            audio_base64: wavBytes.toString("base64"),
+            mime_type: "audio/wav",
+          });
         }
-        sendEvent({
-          type: "audio_chunk",
-          index,
-          is_last: index === sentences.length - 1,
-          audio_base64: wavBytes.toString("base64"),
-          mime_type: "audio/wav",
-        });
       }
 
       if (generation === session.generation) {
@@ -1078,16 +1081,28 @@ wss.on("connection", (ws: WebSocket) => {
     }
 
     if (messageType === "screen_context") {
-      const analysis = ai.readScreen(
-        session.sessionId,
-        {
-          screenName: typeof msg.screen_name === "string" ? msg.screen_name : undefined,
-          title: typeof msg.title === "string" ? msg.title : undefined,
-          rawText: typeof msg.raw_text === "string" ? msg.raw_text : undefined,
-          elements: Array.isArray(msg.elements) ? (msg.elements as never[]) : undefined,
-        },
-        session.language,
-      );
+      const screen = {
+        screen_name: typeof msg.screen_name === "string" ? msg.screen_name : undefined,
+        title: typeof msg.title === "string" ? msg.title : undefined,
+        raw_text: typeof msg.raw_text === "string" ? msg.raw_text : undefined,
+        elements: Array.isArray(msg.elements) ? msg.elements : undefined,
+      };
+      const analysis = msg.app_context && typeof msg.app_context === "object"
+        ? recordLiveAppContext(session.sessionId, session.language, screen, msg.app_context)
+        : ai.readScreen(
+            session.sessionId,
+            {
+              screenName: screen.screen_name,
+              title: screen.title,
+              rawText: screen.raw_text,
+              elements: screen.elements as never[] | undefined,
+            },
+            session.language,
+          );
+      if (!analysis) {
+        sendEvent({ type: "error", detail: "No screen context was provided." });
+        return;
+      }
       sendEvent({
         type: "screen_analyzed",
         screen: analysis,
@@ -1123,6 +1138,10 @@ wss.on("connection", (ws: WebSocket) => {
         sendEvent({ type: "error", detail: "Invalid audio format." });
         return;
       }
+      if (msg.synthesize !== undefined && typeof msg.synthesize !== "boolean") {
+        sendEvent({ type: "error", detail: "synthesize must be a boolean." });
+        return;
+      }
       const audioFormat = rawFormat.toLowerCase().replace(/^\./, "");
       if (!ALLOWED_AUDIO_FORMATS.has(audioFormat)) {
         sendEvent({
@@ -1135,7 +1154,7 @@ wss.on("connection", (ws: WebSocket) => {
 
       session.interrupt();
       const generation = session.generation;
-      void handleTurn(audioB64, audioFormat, generation);
+      void handleTurn(audioB64, audioFormat, generation, msg.synthesize !== false);
       return;
     }
 

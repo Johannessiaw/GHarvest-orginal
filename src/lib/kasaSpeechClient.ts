@@ -32,6 +32,7 @@ export interface KasaVoiceTurnResult {
   slots?: Record<string, unknown>;
   audio_base64?: string;
   mime_type?: string;
+  streaming_audio?: boolean;
 }
 
 export interface KasaRemoteContext {
@@ -199,8 +200,20 @@ export async function probeKasaWorker(rawUrl: string): Promise<KasaHealthState> 
 
 let activeAudio: HTMLAudioElement | null = null;
 let activeObjectUrl: string | null = null;
+interface QueuedAudio {
+  base64: string;
+  mimeType: string;
+  rate: number;
+  callbacks: {
+    onStart?: () => void;
+    onEnd?: () => void;
+    onError?: (msg: string) => void;
+  };
+}
+const queuedAudio: QueuedAudio[] = [];
 
 export function stopKasaAudio(): void {
+  queuedAudio.length = 0;
   if (activeAudio) {
     activeAudio.pause();
     activeAudio.src = '';
@@ -210,6 +223,73 @@ export function stopKasaAudio(): void {
     URL.revokeObjectURL(activeObjectUrl);
     activeObjectUrl = null;
   }
+}
+
+function playNextQueuedAudio(): void {
+  if (activeAudio || queuedAudio.length === 0) return;
+  const item = queuedAudio.shift();
+  if (!item) return;
+  try {
+    const binary = window.atob(item.base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: item.mimeType });
+    const url = URL.createObjectURL(blob);
+    activeObjectUrl = url;
+    const audio = new Audio(url);
+    audio.playbackRate = Math.min(Math.max(item.rate, 0.7), 1.4);
+    activeAudio = audio;
+    audio.onplay = () => item.callbacks.onStart?.();
+    audio.onended = () => {
+      if (activeAudio !== audio) return;
+      activeAudio = null;
+      if (activeObjectUrl === url) {
+        URL.revokeObjectURL(url);
+        activeObjectUrl = null;
+      }
+      item.callbacks.onEnd?.();
+      playNextQueuedAudio();
+    };
+    audio.onerror = () => {
+      if (activeAudio !== audio) return;
+      activeAudio = null;
+      if (activeObjectUrl === url) {
+        URL.revokeObjectURL(url);
+        activeObjectUrl = null;
+      }
+      item.callbacks.onError?.('Could not play synthesized Kasa audio.');
+      playNextQueuedAudio();
+    };
+    void audio.play().catch(() => {
+      if (activeAudio !== audio) return;
+      activeAudio = null;
+      if (activeObjectUrl === url) {
+        URL.revokeObjectURL(url);
+        activeObjectUrl = null;
+      }
+      item.callbacks.onError?.('Audio playback was blocked by the browser. Tap again to hear.');
+      playNextQueuedAudio();
+    });
+  } catch {
+    item.callbacks.onError?.('Invalid audio received from Kasa TTS server.');
+    playNextQueuedAudio();
+  }
+}
+
+export function enqueueBase64Wav(
+  base64: string,
+  mimeType = 'audio/wav',
+  rate = 1,
+  callbacks: {
+    onStart?: () => void;
+    onEnd?: () => void;
+    onError?: (msg: string) => void;
+  } = {}
+): void {
+  queuedAudio.push({ base64, mimeType, rate, callbacks });
+  playNextQueuedAudio();
 }
 
 export function playBase64Wav(
@@ -223,34 +303,7 @@ export function playBase64Wav(
   } = {}
 ): void {
   stopKasaAudio();
-  try {
-    const binary = window.atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    const blob = new Blob([bytes], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-    activeObjectUrl = url;
-    const audio = new Audio(url);
-    audio.playbackRate = Math.min(Math.max(rate, 0.7), 1.4);
-    activeAudio = audio;
-    audio.onplay = () => callbacks.onStart?.();
-    audio.onended = () => {
-      stopKasaAudio();
-      callbacks.onEnd?.();
-    };
-    audio.onerror = () => {
-      stopKasaAudio();
-      callbacks.onError?.('Could not play synthesized Kasa audio.');
-    };
-    void audio.play().catch(() => {
-      stopKasaAudio();
-      callbacks.onError?.('Audio playback was blocked by the browser. Tap again to hear.');
-    });
-  } catch {
-    callbacks.onError?.('Invalid audio received from Kasa TTS server.');
-  }
+  enqueueBase64Wav(base64, mimeType, rate, callbacks);
 }
 
 async function postJson<T>(
@@ -379,20 +432,36 @@ export function startKasaVoiceTurn(options: {
   url: string;
   sessionId: string;
   language: 'tw' | 'en-GH';
+  context?: KasaRemoteContext;
   onStart?: () => void;
   onProcessing?: () => void;
   onResult: (result: KasaVoiceTurnResult) => void;
+  onAudioChunk?: (
+    base64: string,
+    mimeType: string,
+    isLast: boolean,
+    isAlert: boolean
+  ) => void;
   onError: (msg: string) => void;
   onEnd?: () => void;
-  context?: KasaRemoteContext;
   synthesize?: boolean;
 }): KasaRecordingSession {
   const cleanUrl = options.url.trim().replace(/\/+$/, '');
   let recorder: MediaRecorder | null = null;
   let stream: MediaStream | null = null;
   let aborted = false;
+  let finished = false;
+  let turnSubmitted = false;
+  let turnResultReceived = false;
+  let transcript = '';
   const chunks: BlobPart[] = [];
-  let requestController: AbortController | null = null;
+  let socket: WebSocket | null = null;
+
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    options.onEnd?.();
+  };
 
   const cleanupStream = () => {
     if (stream) {
@@ -401,19 +470,201 @@ export function startKasaVoiceTurn(options: {
     }
   };
 
+  const fail = (message: string) => {
+    if (aborted || finished) return;
+    options.onError(message);
+    aborted = true;
+    if (recorder && recorder.state !== 'inactive') recorder.stop();
+    cleanupStream();
+    socket?.close();
+    finish();
+  };
+
+  const sendContext = () => {
+    if (!options.context || socket?.readyState !== WebSocket.OPEN) return;
+    socket.send(JSON.stringify({
+      type: 'screen_context',
+      screen_name: options.context.screen_context.screen_name,
+      title: options.context.screen_context.title,
+      raw_text: options.context.screen_context.raw_text,
+      elements: options.context.screen_context.elements,
+      app_context: options.context.app_context,
+    }));
+  };
+
+  const sendAudioTurn = async (blob: Blob, format: string) => {
+    if (aborted || !socket || socket.readyState !== WebSocket.OPEN) {
+      fail('Kasa voice connection closed before audio could be sent.');
+      return;
+    }
+    options.onProcessing?.();
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') resolve(reader.result);
+          else reject(new Error('Could not read recorded audio.'));
+        };
+        reader.onerror = () => reject(new Error('Could not read recorded audio.'));
+        reader.readAsDataURL(blob);
+      });
+      if (aborted || socket.readyState !== WebSocket.OPEN) return;
+      const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      turnSubmitted = true;
+      socket.send(JSON.stringify({
+        type: 'audio_turn',
+        format,
+        audio_base64: base64,
+        synthesize: options.synthesize ?? true,
+      }));
+    } catch (error) {
+      fail(error instanceof Error ? error.message : 'Could not prepare recorded audio.');
+    }
+  };
+
   void (async () => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      options.onError('Microphone recording is not supported in this browser.');
-      options.onEnd?.();
+      fail('Microphone recording is not supported in this browser.');
       return;
     }
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (aborted) {
         cleanupStream();
-        options.onEnd?.();
+        finish();
         return;
       }
+      const wsUrl = new URL(cleanUrl || window.location.href, window.location.href);
+      wsUrl.protocol = wsUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+      wsUrl.pathname = `${wsUrl.pathname.replace(/\/+$/, '')}/ws/live-voice`;
+      wsUrl.search = '';
+      wsUrl.hash = '';
+      socket = new WebSocket(wsUrl);
+
+      socket.onmessage = (event) => {
+        let message: Record<string, unknown>;
+        try {
+          message = JSON.parse(String(event.data)) as Record<string, unknown>;
+        } catch {
+          fail('Kasa voice server returned an invalid message.');
+          return;
+        }
+
+        if (message.type === 'ready') {
+          socket?.send(JSON.stringify({
+            type: 'config',
+            session_id: options.sessionId,
+            language: options.language,
+          }));
+          return;
+        }
+        if (message.type === 'configured') {
+          sendContext();
+          return;
+        }
+        if (message.type === 'transcript') {
+          transcript = typeof message.text === 'string' ? message.text : '';
+          return;
+        }
+        if (message.type === 'ai_action') {
+          turnResultReceived = true;
+          options.onResult({
+            transcript: transcript || undefined,
+            reply: typeof message.reply === 'string' ? message.reply : '',
+            language: typeof message.language === 'string' ? message.language : options.language,
+            intent: typeof message.intent === 'string' ? message.intent : '',
+            nav_target: typeof message.nav_target === 'string' ? message.nav_target : null,
+            slots: message.slots && typeof message.slots === 'object'
+              ? message.slots as Record<string, unknown>
+              : undefined,
+            expects_followup: typeof message.expects_followup === 'boolean'
+              ? message.expects_followup
+              : undefined,
+            streaming_audio: options.synthesize ?? true,
+          });
+          return;
+        }
+        if (message.type === 'audio_chunk') {
+          if (typeof message.audio_base64 === 'string') {
+            options.onAudioChunk?.(
+              message.audio_base64,
+              typeof message.mime_type === 'string' ? message.mime_type : 'audio/wav',
+              message.is_last === true,
+              message.is_alert === true
+            );
+          }
+          return;
+        }
+        if (message.type === 'turn_complete') {
+          finish();
+          socket?.close();
+          return;
+        }
+        if (message.type === 'error') {
+          fail(typeof message.detail === 'string' ? message.detail : 'Kasa voice turn failed.');
+        }
+      };
+      socket.onerror = () => {
+        fail('Could not connect to the Kasa live voice server.');
+      };
+      socket.onclose = () => {
+        cleanupStream();
+        if (!aborted && !finished && (turnSubmitted || turnResultReceived)) {
+          if (!turnResultReceived) fail('Kasa voice connection closed before the reply arrived.');
+          else finish();
+        } else if (!aborted && !finished) {
+          fail('Kasa live voice connection closed unexpectedly.');
+        }
+      };
+      await new Promise<void>((resolve, reject) => {
+        const connectedSocket = socket;
+        if (!connectedSocket) {
+          reject(new Error('Could not create the Kasa live voice connection.'));
+          return;
+        }
+        let settled = false;
+        const cleanupWait = () => {
+          window.clearTimeout(timeout);
+          connectedSocket.removeEventListener('message', onMessage);
+          connectedSocket.removeEventListener('close', onClose);
+        };
+        const settle = (error?: Error) => {
+          if (settled) return;
+          settled = true;
+          cleanupWait();
+          if (error) reject(error);
+          else resolve();
+        };
+        const timeout = window.setTimeout(
+          () => settle(new Error('Kasa voice server connection timed out.')),
+          10_000
+        );
+        const onMessage = (event: MessageEvent) => {
+          try {
+            const message = JSON.parse(String(event.data)) as Record<string, unknown>;
+            if (message.type === 'configured') {
+              settle();
+            } else if (message.type === 'error') {
+              settle(new Error(
+                typeof message.detail === 'string'
+                  ? message.detail
+                  : 'Could not configure Kasa voice session.'
+              ));
+            }
+          } catch {
+            settle(new Error('Kasa voice server returned an invalid configuration message.'));
+          }
+        };
+        const onClose = () => settle(new Error('Kasa live voice connection closed before setup.'));
+        connectedSocket.addEventListener('message', onMessage);
+        connectedSocket.addEventListener('close', onClose, { once: true });
+      });
+      if (aborted) {
+        cleanupStream();
+        finish();
+        return;
+      }
+
       const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
         ? 'audio/webm;codecs=opus'
         : MediaRecorder.isTypeSupported('audio/webm')
@@ -430,59 +681,26 @@ export function startKasaVoiceTurn(options: {
       recorder.onstop = () => {
         cleanupStream();
         if (aborted) {
-          options.onEnd?.();
+          finish();
           return;
         }
         const blob = new Blob(chunks, { type: recorder?.mimeType || 'audio/webm' });
         if (blob.size < 400) {
-          options.onError('No speech captured. Please hold and speak clearly.');
-          options.onEnd?.();
+          fail('No speech captured. Please hold and speak clearly.');
           return;
         }
-        options.onProcessing?.();
-        const ext = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm';
-        const form = new FormData();
-        form.append('audio', blob, `turn.${ext}`);
-        form.append('session_id', options.sessionId);
-        form.append('language', options.language);
-        form.append('synthesize', String(options.synthesize ?? true));
-        if (options.context) {
-          form.append('screen_context', JSON.stringify(options.context.screen_context));
-          form.append('app_context', JSON.stringify(options.context.app_context));
-        }
-
-        requestController = new AbortController();
-        void fetch(`${cleanUrl}/api/v1/voice`, {
-          method: 'POST',
-          body: form,
-          signal: requestController.signal,
-        })
-          .then(async (res) => {
-            if (!res.ok) {
-              const errBody = (await res.json().catch(() => null)) as { detail?: string } | null;
-              throw new Error(errBody?.detail || `Kasa ASR failed (HTTP ${res.status}).`);
-            }
-            const data = (await res.json()) as KasaVoiceTurnResult;
-            if (aborted) return;
-            options.onResult(data);
-          })
-          .catch((err: unknown) => {
-            if (aborted) return;
-            options.onError(
-              err instanceof Error ? err.message : 'Failed to send audio to Kasa ASR server.'
-            );
-          })
-          .finally(() => {
-            options.onEnd?.();
-          });
+        const format = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm';
+        void sendAudioTurn(blob, format);
       };
 
       recorder.start();
       options.onStart?.();
-    } catch {
+    } catch (error) {
       cleanupStream();
-      options.onError('Microphone permission denied. Allow microphone access and try again.');
-      options.onEnd?.();
+      socket?.close();
+      fail(error instanceof Error
+        ? error.message
+        : 'Microphone permission denied. Allow microphone access and try again.');
     }
   })();
 
@@ -496,11 +714,13 @@ export function startKasaVoiceTurn(options: {
     },
     abort: () => {
       aborted = true;
-      requestController?.abort();
+      socket?.send(JSON.stringify({ type: 'interrupt' }));
+      socket?.close();
       if (recorder && recorder.state !== 'inactive') {
         recorder.stop();
       }
       cleanupStream();
+      finish();
     },
   };
 }

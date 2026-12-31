@@ -9,6 +9,7 @@ import {
 import { captureActiveScreenSnapshot } from '../lib/kofiScreenCapture';
 import {
   getStoredKasaUrl,
+  enqueueBase64Wav,
   playBase64Wav,
   probeKasaWorker,
   readKasaScreen,
@@ -94,7 +95,7 @@ const VOICE_TWI_DEFAULT_MIGRATION_KEY = 'gharvest_voice_twi_default_v1';
 const SESSION_KEY = 'gharvest_kofi_session';
 const DEFAULT_PREFS: VoicePrefs = {
   lang: 'tw',
-  rate: 0.95,
+  rate: 1.1,
   autoRead: false,
 };
 
@@ -290,29 +291,20 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     prefs.lang === 'tw'
       ? offlineTtsStatus.ready || kasaReadyForTts || (isTtsSupported() && hasTwiVoice)
       : isTtsSupported();
-  const asrSupported = isAndroidNative
-    ? offlineAsrStatus.ready
-    : isAsrSupported() ||
-      (kasaReadyForAsr &&
-        typeof navigator !== 'undefined' &&
-        Boolean(navigator.mediaDevices?.getUserMedia));
+  const asrSupported =
+    isAsrSupported() ||
+    (kasaReadyForAsr &&
+      typeof navigator !== 'undefined' &&
+      Boolean(navigator.mediaDevices?.getUserMedia));
 
   const speechBackendLabel = isAndroidNative
-    ? `On-device Kasa (TTS: ${
+    ? `${offlineAsrStatus.ready ? 'Kasa offline ASR' : 'Android online ASR'} • Kasa TTS: ${
         offlineTtsStatus.ready
           ? 'ready'
           : offlineTtsStatus.status === 'downloading'
             ? `${offlineTtsStatus.percent}%`
             : 'not downloaded'
-      } • ASR: ${
-        offlineAsrStatus.ready
-          ? 'ready'
-          : offlineAsrStatus.status === 'downloading'
-            ? `${offlineAsrStatus.percent}%`
-            : offlineAsrStatus.status === 'runtime_missing'
-              ? 'runtime missing'
-              : 'not downloaded'
-      })`
+      }`
     : prefs.lang === 'tw'
       ? offlineTtsStatus.ready
         ? 'Kasa Twi TTS ready offline (in-browser)'
@@ -407,7 +399,15 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     setIsSpeaking(false);
   }, []);
 
-  const stop = useCallback(() => cancelSpeech(), [cancelSpeech]);
+  const stop = useCallback(() => {
+    cancelSpeech();
+    if (isListening || !kasaRecRef.current) return;
+    voiceRequestIdRef.current += 1;
+    kasaRecRef.current.abort();
+    kasaRecRef.current = null;
+    setIsProcessingSpeech(false);
+    setInterimTranscript('');
+  }, [cancelSpeech, isListening]);
 
   const speak = useCallback(
     (text: string) => {
@@ -945,7 +945,6 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     }
     if (kasaRecRef.current) {
       kasaRecRef.current.stop();
-      kasaRecRef.current = null;
     }
     if (asrRef.current) {
       asrRef.current.stop();
@@ -987,22 +986,8 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         setIsProcessingSpeech(false);
       }
 
-      // 1. On Android APK: strictly use YOUR on-device Kasa ASR model (zero API, zero Google Speech Services).
-      if (isAndroidNative) {
-        if (!offlineAsrStatus.runtimeAvailable) {
-          const msg =
-            'On-device Kasa ASR runtime is missing from this APK. Add sherpa-onnx Android AAR to android/app/libs/ and rebuild.';
-          setLastError(msg);
-          showToast(msg, 'warning');
-          return;
-        }
-        if (!offlineAsrStatus.ready) {
-          const msg =
-            'Kasa Twi listening pack is not downloaded yet. Open Voice Settings to download it once.';
-          setLastError(msg);
-          showToast(msg, 'warning');
-          return;
-        }
+      // Prefer the Kasa offline model when installed; otherwise use Android's speech service.
+      if (isAndroidNative && offlineAsrStatus.ready) {
         kasaAsrAutoSubmitRef.current = autoSubmit;
         void startKasaAsrRecording()
           .then(() => {
@@ -1024,6 +1009,8 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       // 2. Desktop browser dev preview: optional local Kasa worker if explicitly configured.
       if (!Capacitor.isNativePlatform() && kasaReadyForAsr && kasaStatus.url) {
         const voiceRequestId = ++voiceRequestIdRef.current;
+        let streamedReply = '';
+        let streamedSpeechRequestId: number | null = null;
         const rec = startKasaVoiceTurn({
           url: kasaStatus.url,
           sessionId: sessionIdRef.current,
@@ -1039,6 +1026,35 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
           },
           context: buildRemoteContext(),
           synthesize: !Capacitor.isNativePlatform() && prefs.lang === 'tw' && kasaReadyForTts,
+          onAudioChunk: (base64, mimeType, isLast, isAlert) => {
+            if (
+              isAlert ||
+              voiceRequestId !== voiceRequestIdRef.current ||
+              streamedSpeechRequestId === null ||
+              streamedSpeechRequestId !== speechRequestIdRef.current
+            ) {
+              return;
+            }
+            enqueueBase64Wav(base64, mimeType, prefs.rate, {
+              onStart: () => {
+                if (streamedSpeechRequestId === speechRequestIdRef.current) setIsSpeaking(true);
+              },
+              onEnd: () => {
+                if (isLast && streamedSpeechRequestId === speechRequestIdRef.current) {
+                  setIsSpeaking(false);
+                }
+              },
+              onError: (message) => {
+                if (streamedSpeechRequestId !== speechRequestIdRef.current) return;
+                setLastError(message);
+                setIsSpeaking(false);
+                const fallback = streamedReply;
+                streamedReply = '';
+                streamedSpeechRequestId = null;
+                if (fallback) speak(fallback);
+              },
+            });
+          },
           onResult: (result) => {
             if (voiceRequestId !== voiceRequestIdRef.current) return;
             setIsProcessingSpeech(false);
@@ -1073,7 +1089,10 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
               if (bridgeResp.reply) {
                 cancelSpeech();
                 const requestId = ++speechRequestIdRef.current;
-                if (!playBackendAudio(result.audio_base64, result.mime_type, requestId)) {
+                if (result.streaming_audio) {
+                  streamedReply = bridgeResp.reply;
+                  streamedSpeechRequestId = requestId;
+                } else if (!playBackendAudio(result.audio_base64, result.mime_type, requestId)) {
                   speak(bridgeResp.reply);
                 }
               }
@@ -1081,6 +1100,13 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
           },
           onError: (msg) => {
             if (voiceRequestId !== voiceRequestIdRef.current) return;
+            if (streamedReply && streamedSpeechRequestId === speechRequestIdRef.current) {
+              const fallback = streamedReply;
+              streamedReply = '';
+              streamedSpeechRequestId = null;
+              speak(fallback);
+              return;
+            }
             setIsProcessingSpeech(false);
             setIsListening(false);
             setInterimTranscript('');
@@ -1095,13 +1121,15 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         return;
       }
 
-      // 3. Browser fallback for non-Android web preview.
+      // Android uses its speech service here when no offline Kasa model is ready.
       const session = startAsrSession({
         lang: prefs.lang,
         continuous: false,
         onStart: () => {
           setIsListening(true);
-          setInterimTranscript('');
+          setInterimTranscript(
+            isAndroidNative ? 'Listening with Android speech recognition...' : ''
+          );
         },
         onInterim: (text) => setInterimTranscript(text),
         onFinal: (text) => {
@@ -1138,9 +1166,9 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       kasaStatus.url,
       lastProductId,
       offlineAsrStatus.ready,
-      offlineAsrStatus.runtimeAvailable,
       playBackendAudio,
       prefs.lang,
+      prefs.rate,
       processCommand,
       selectedProduct?.id,
       showToast,

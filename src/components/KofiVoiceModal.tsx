@@ -40,9 +40,6 @@ export const KofiVoiceModal: React.FC = () => {
     downloadOfflineTts,
     cancelOfflineTtsDownload,
     deleteOfflineTts,
-    downloadOfflineAsr,
-    cancelOfflineAsrDownload,
-    deleteOfflineAsr,
     speak,
     stop,
     startListening,
@@ -72,7 +69,7 @@ export const KofiVoiceModal: React.FC = () => {
   const formatMb = (bytes: number) => `${(Math.max(0, bytes) / (1024 * 1024)).toFixed(1)} MB`;
   const needsVoicePackPrompt =
     lang === 'tw' &&
-    (!offlineTtsStatus.ready || (isAndroidPlatform && !offlineAsrStatus.ready)) &&
+    !offlineTtsStatus.ready &&
     offlineTtsStatus.status !== 'downloading' &&
     offlineTtsStatus.status !== 'verifying';
 
@@ -180,28 +177,18 @@ export const KofiVoiceModal: React.FC = () => {
           </div>
         </div>
 
-        {/* First-launch inline prompt for on-device Kasa voice packs (Web & Android) */}
+        {/* First-launch inline prompt for the on-device Kasa voice */}
         {needsVoicePackPrompt && !showSettings && (
           <div className="flex items-center justify-between gap-2 border-b border-[#DAE2DB] bg-[#CDA54D]/15 px-4 py-2 text-[11px] text-[#10221B] dark:border-[#303734] dark:text-[#F3D892]">
             <span className="leading-snug">
-              {!offlineTtsStatus.ready
-                ? 'Download your Kasa Twi voice pack (~107 MB) once to hear Kofi speak in Twi with zero API.'
-                : offlineAsrStatus.status === 'runtime_missing'
-                  ? 'Twi voice ready. Add sherpa-onnx AAR & exported Kasa ASR files to enable offline listening.'
-                  : 'Twi voice ready. Open Voice Settings to download Kasa Twi listening pack.'}
+              Download your Kasa Twi voice pack (~107 MB) once to hear Kofi speak in Twi with zero API.
             </span>
             <button
               type="button"
-              onClick={() => {
-                if (!offlineTtsStatus.ready) {
-                  void downloadOfflineTts();
-                } else {
-                  setShowSettings(true);
-                }
-              }}
+              onClick={() => void downloadOfflineTts()}
               className="shrink-0 rounded-lg bg-[#194D3D] px-2.5 py-1.5 text-[10px] font-bold text-white dark:bg-[#3AA775] dark:text-[#090B0A]"
             >
-              {!offlineTtsStatus.ready ? 'Download' : 'Settings'}
+              Download
             </button>
           </div>
         )}
@@ -280,7 +267,7 @@ export const KofiVoiceModal: React.FC = () => {
             )}
             <div className="space-y-2.5 border-t border-[#DAE2DB] pt-2.5 dark:border-[#303734]">
               <p className="font-bold text-[#10221B] dark:text-[#F3F5F4]">
-                On-Device Kasa Voice Packs (100% local, zero API)
+                Kasa Twi speech
               </p>
 
               {/* Kasa Twi TTS Pack (Web Browser + Android APK) */}
@@ -342,64 +329,15 @@ export const KofiVoiceModal: React.FC = () => {
                 )}
               </div>
 
-              {/* Kasa Twi ASR Pack (Android APK only) */}
+              {/* Android uses its speech service unless the Kasa offline model is ready. */}
               {isAndroidPlatform && (
                 <div className="rounded-xl border border-[#DAE2DB] bg-white p-2.5 dark:border-[#303734] dark:bg-[#171B19]">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-semibold">Kasa Twi Listening (ASR)</p>
-                      <p className="text-[10px] text-[#52665A] dark:text-[#AEB7B2]">
-                        {offlineAsrStatus.status === 'runtime_missing'
-                          ? 'Needs sherpa-onnx runtime and bundled ASR model assets in the APK.'
-                          : offlineAsrStatus.status === 'ready'
-                            ? `Ready offline • ${formatMb(offlineAsrStatus.totalBytes)}`
-                            : offlineAsrStatus.status === 'bundled'
-                              ? 'Included in APK • initializing offline'
-                            : offlineAsrStatus.status === 'downloading'
-                              ? `Downloading ${offlineAsrStatus.percent}% (${formatMb(offlineAsrStatus.downloadedBytes)})`
-                              : offlineAsrStatus.status === 'verifying'
-                                ? 'Verifying checksum...'
-                                : offlineAsrStatus.status === 'error'
-                                  ? offlineAsrStatus.errorMessage || 'Download failed. Tap Download to retry.'
-                                  : `Not downloaded • ~${formatMb(offlineAsrStatus.totalBytes)} one-time`}
-                      </p>
-                    </div>
-                    {offlineAsrStatus.status === 'downloading' || offlineAsrStatus.status === 'verifying' ? (
-                      <button
-                        type="button"
-                        onClick={() => void cancelOfflineAsrDownload()}
-                        className="shrink-0 rounded-lg border border-red-500 px-2 py-1 text-[10px] font-bold text-red-600 dark:text-red-400"
-                      >
-                        Cancel
-                      </button>
-                    ) : offlineAsrStatus.hasBundledAsset && offlineAsrStatus.status !== 'error' ? null : offlineAsrStatus.downloaded ? (
-                      <button
-                        type="button"
-                        onClick={() => void deleteOfflineAsr()}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#DAE2DB] px-2 py-1 text-[10px] font-bold text-[#52665A] hover:text-red-600 dark:border-[#303734] dark:text-[#AEB7B2]"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        Remove
-                      </button>
-                    ) : offlineAsrStatus.runtimeAvailable ? (
-                      <button
-                        type="button"
-                        onClick={() => void downloadOfflineAsr()}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#194D3D] px-2.5 py-1 text-[10px] font-bold text-white dark:bg-[#3AA775] dark:text-[#090B0A]"
-                      >
-                        <Download className="h-3 w-3" />
-                        {offlineAsrStatus.status === 'error' ? 'Retry' : 'Download'}
-                      </button>
-                    ) : null}
-                  </div>
-                  {(offlineAsrStatus.status === 'downloading' || offlineAsrStatus.status === 'verifying') && (
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#DAE2DB] dark:bg-[#303734]">
-                      <div
-                        className="h-full rounded-full bg-[#CDA54D] transition-all"
-                        style={{ width: `${Math.max(4, offlineAsrStatus.percent)}%` }}
-                      />
-                    </div>
-                  )}
+                  <p className="font-semibold">Speech recognition</p>
+                  <p className="text-[10px] text-[#52665A] dark:text-[#AEB7B2]">
+                    {offlineAsrStatus.ready
+                      ? 'Kasa offline recognition is ready on this device.'
+                      : `Using Android speech recognition. An internet connection and Twi language support from your device’s speech service may be required.`}
+                  </p>
                 </div>
               )}
             </div>
