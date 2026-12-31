@@ -18,7 +18,7 @@ npm run dev
 
 The unified backend listens on port `3001` by default. The repository root's
 `npm run dev:full` starts this hot-reloading backend alongside the frontend on
-port `3000`. In Codespaces, `.devcontainer/devcontainer.json` installs
+port `3002`. In Codespaces, `.devcontainer/devcontainer.json` installs
 dependencies and starts both services. The browser test UI is available at
 `http://localhost:3001/`; microphone access requires localhost or HTTPS.
 

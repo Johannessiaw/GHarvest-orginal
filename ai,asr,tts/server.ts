@@ -53,7 +53,8 @@ const ASR_DEBUG_AUDIO = ["1", "true", "yes"].includes(
 );
 const ASR_DEBUG_AUDIO_DIR = process.env.ASR_DEBUG_AUDIO_DIR || "/tmp";
 const CONFIGURED_ORIGINS = (
-  process.env.CORS_ORIGINS || "http://localhost:3000,http://127.0.0.1:3000"
+  process.env.CORS_ORIGINS ||
+    "http://localhost:3000,http://127.0.0.1:3000,http://localhost:3002,http://127.0.0.1:3002"
 )
   .split(",")
   .map((origin) => origin.trim())
