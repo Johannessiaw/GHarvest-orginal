@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "npm run dev:full",
+    "dev": "vite --host 0.0.0.0 --port 3000",
     "dev:web": "vite --host 0.0.0.0 --port 3000",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
@@ -13,8 +13,8 @@
     "dev:full": "bash -c 'trap \"kill 0\" EXIT; (cd \"ai,asr,tts\" && PORT=3001 CORS_ORIGINS=\"*\" npm run dev) & npm run dev:web'",
     "android:assets": "capacitor-assets generate --android --iconBackgroundColor '#ffffff' --splashBackgroundColor '#ffffff'",
     "prepare:kasa-tts": "node scripts/prepare-kasa-twi-tts.mjs",
-    "android:sync": "npm run prepare:kasa-tts && npm run build && cap sync android",
-    "apk:debug": "npm run prepare:kasa-tts && npm run build && cap sync android && cd android && ./gradlew --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx512m assembleDebug && cd .. && mkdir -p apk && cp android/app/build/outputs/apk/debug/app-debug.apk apk/GHarvest-debug.apk",
+    "android:sync": "npm run build && cap sync android",
+    "apk:debug": "npm run build && cap sync android && cd android && ./gradlew --no-daemon --max-workers=1 -Dorg.gradle.jvmargs=-Xmx512m assembleDebug && cd .. && mkdir -p apk && cp android/app/build/outputs/apk/debug/app-debug.apk apk/GHarvest-debug.apk",
     "postinstall": "patch-package"
   },
   "dependencies": {
@@ -24,6 +24,7 @@
     "@capacitor/core": "^7.6.11",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.511.0",
+    "onnxruntime-web": "^1.31.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

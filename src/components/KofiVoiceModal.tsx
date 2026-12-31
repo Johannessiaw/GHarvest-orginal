@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
+  Download,
   Mic,
   MicOff,
-  RefreshCw,
   Send,
   Settings2,
   Square,
+  Trash2,
   Volume2,
   VolumeX,
   X,
@@ -18,7 +19,6 @@ export const KofiVoiceModal: React.FC = () => {
     kofiOpen,
     setKofiOpen,
     ttsSupported,
-    asrSupported,
     voices,
     lang,
     rate,
@@ -30,16 +30,19 @@ export const KofiVoiceModal: React.FC = () => {
     interimTranscript,
     lastError,
     messages,
-    kasaUrl,
-    kasaStatus,
+    offlineTtsStatus,
+    offlineAsrStatus,
     speechBackendLabel,
     setLang,
     setRate,
     setAutoRead,
     setVoiceURI,
-    setKasaUrl,
-    refreshKasaStatus,
-    reloadKasaModels,
+    downloadOfflineTts,
+    cancelOfflineTtsDownload,
+    deleteOfflineTts,
+    downloadOfflineAsr,
+    cancelOfflineAsrDownload,
+    deleteOfflineAsr,
     speak,
     stop,
     startListening,
@@ -50,10 +53,6 @@ export const KofiVoiceModal: React.FC = () => {
   } = useVoiceAssistant();
 
   const [input, setInput] = useState('');
-  const [workerDraft, setWorkerDraft] = useState(kasaUrl);
-  const [checkingWorker, setCheckingWorker] = useState(false);
-  const [reloadingModels, setReloadingModels] = useState(false);
-  const [reloadMessage, setReloadMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const isAndroidPlatform = Capacitor.getPlatform() === 'android';
@@ -65,14 +64,17 @@ export const KofiVoiceModal: React.FC = () => {
     : voices.filter((voice) => /^en(?:-|$)/i.test(voice.lang));
 
   useEffect(() => {
-    setWorkerDraft(kasaUrl);
-  }, [kasaUrl]);
-
-  useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, interimTranscript, kofiOpen]);
 
   if (!kofiOpen) return null;
+
+  const formatMb = (bytes: number) => `${(Math.max(0, bytes) / (1024 * 1024)).toFixed(1)} MB`;
+  const needsVoicePackPrompt =
+    lang === 'tw' &&
+    (!offlineTtsStatus.ready || (isAndroidPlatform && !offlineAsrStatus.ready)) &&
+    offlineTtsStatus.status !== 'downloading' &&
+    offlineTtsStatus.status !== 'verifying';
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
@@ -178,6 +180,59 @@ export const KofiVoiceModal: React.FC = () => {
           </div>
         </div>
 
+        {/* First-launch inline prompt for on-device Kasa voice packs (Web & Android) */}
+        {needsVoicePackPrompt && !showSettings && (
+          <div className="flex items-center justify-between gap-2 border-b border-[#DAE2DB] bg-[#CDA54D]/15 px-4 py-2 text-[11px] text-[#10221B] dark:border-[#303734] dark:text-[#F3D892]">
+            <span className="leading-snug">
+              {!offlineTtsStatus.ready
+                ? 'Download your Kasa Twi voice pack (~107 MB) once to hear Kofi speak in Twi with zero API.'
+                : offlineAsrStatus.status === 'runtime_missing'
+                  ? 'Twi voice ready. Add sherpa-onnx AAR & exported Kasa ASR files to enable offline listening.'
+                  : 'Twi voice ready. Open Voice Settings to download Kasa Twi listening pack.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (!offlineTtsStatus.ready) {
+                  void downloadOfflineTts();
+                } else {
+                  setShowSettings(true);
+                }
+              }}
+              className="shrink-0 rounded-lg bg-[#194D3D] px-2.5 py-1.5 text-[10px] font-bold text-white dark:bg-[#3AA775] dark:text-[#090B0A]"
+            >
+              {!offlineTtsStatus.ready ? 'Download' : 'Settings'}
+            </button>
+          </div>
+        )}
+
+        {/* Live download progress bar visible even when settings panel is closed */}
+        {!showSettings &&
+          (offlineTtsStatus.status === 'downloading' || offlineTtsStatus.status === 'verifying') && (
+            <div className="border-b border-[#DAE2DB] bg-[#F5F7F5] px-4 py-2 text-[11px] dark:border-[#303734] dark:bg-[#111A16]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[#10221B] dark:text-[#F3F5F4]">
+                  {offlineTtsStatus.status === 'verifying'
+                    ? 'Verifying Kasa Twi voice pack...'
+                    : `Downloading Kasa Twi voice pack ${offlineTtsStatus.percent}% (${formatMb(offlineTtsStatus.downloadedBytes)} / ${formatMb(offlineTtsStatus.totalBytes)})`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void cancelOfflineTtsDownload()}
+                  className="shrink-0 rounded-md border border-red-500 px-2 py-0.5 text-[10px] font-bold text-red-600 dark:text-red-400"
+                >
+                  Cancel
+                </button>
+              </div>
+              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#DAE2DB] dark:bg-[#303734]">
+                <div
+                  className="h-full rounded-full bg-[#194D3D] transition-all dark:bg-[#3AA775]"
+                  style={{ width: `${Math.max(4, offlineTtsStatus.percent)}%` }}
+                />
+              </div>
+            </div>
+          )}
+
         {/* Settings panel */}
         {showSettings && (
           <div className="space-y-3 border-b border-[#DAE2DB] bg-[#F5F7F5]/70 px-4 py-3 text-xs dark:border-[#303734] dark:bg-[#111A16]/70">
@@ -223,70 +278,125 @@ export const KofiVoiceModal: React.FC = () => {
                 </select>
               </div>
             )}
-            <div className="border-t border-[#DAE2DB] pt-2.5 dark:border-[#303734]">
-              <label className="mb-1 block font-semibold">
-                Optional Kasa Speech Worker URL (online AI)
-              </label>
-              <div className="flex gap-1.5">
-                <input
-                  type="url"
-                  value={workerDraft}
-                  onChange={(e) => setWorkerDraft(e.target.value)}
-                  placeholder="https://your-worker.example"
-                  className="flex-1 rounded-lg border border-[#DAE2DB] bg-white px-2.5 py-1.5 text-xs dark:border-[#303734] dark:bg-[#171B19]"
-                />
-                <button
-                  type="button"
-                  disabled={checkingWorker}
-                  onClick={() => {
-                    setCheckingWorker(true);
-                    setKasaUrl(workerDraft);
-                    void refreshKasaStatus(workerDraft).finally(() => setCheckingWorker(false));
-                  }}
-                  className="shrink-0 rounded-lg bg-[#194D3D] px-2.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-50"
-                >
-                  {checkingWorker ? 'Checking...' : 'Check'}
-                </button>
-              </div>
-              <p className="mt-1 text-[10px] leading-relaxed text-[#52665A] dark:text-[#AEB7B2]">
-                {kasaStatus.detail}{' '}
-                {isAndroidPlatform
-                  ? "Android uses the device's speech service for ASR, which may need internet and must support the selected language. Bundled Kasa Twi TTS works offline."
-                  : 'Twi speech in the browser requires a reachable Kasa worker or a Twi-capable device voice.'}{' '}
-                (ASR: {isAndroidPlatform ? 'device service required' : asrSupported ? 'available' : 'unsupported'},{' '}
-                {lang === 'tw' ? 'Twi' : 'English'} TTS:{' '}
-                {isAndroidPlatform
-                  ? lang === 'tw'
-                    ? 'bundled offline voice'
-                    : 'installed device voice required'
-                  : ttsSupported
-                    ? 'available'
-                    : 'unsupported'})
+            <div className="space-y-2.5 border-t border-[#DAE2DB] pt-2.5 dark:border-[#303734]">
+              <p className="font-bold text-[#10221B] dark:text-[#F3F5F4]">
+                On-Device Kasa Voice Packs (100% local, zero API)
               </p>
-              <button
-                type="button"
-                disabled={reloadingModels}
-                onClick={() => {
-                  setReloadingModels(true);
-                  setReloadMessage('');
-                  void reloadKasaModels()
-                    .then(() => setReloadMessage('AI rules and speech models reloaded.'))
-                    .catch((error: unknown) =>
-                      setReloadMessage(
-                        error instanceof Error ? error.message : 'Could not reload AI and speech models.'
-                      )
-                    )
-                    .finally(() => setReloadingModels(false));
-                }}
-                className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#194D3D] px-2.5 py-1.5 text-[11px] font-bold text-[#194D3D] disabled:opacity-50 dark:border-[#3AA775] dark:text-[#3AA775]"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${reloadingModels ? 'animate-spin' : ''}`} />
-                {reloadingModels ? 'Reloading...' : 'Reload / Update AI & Speech Models'}
-              </button>
-              {reloadMessage && (
-                <p className="mt-1 text-[10px] leading-relaxed text-[#52665A] dark:text-[#AEB7B2]">
-                  {reloadMessage}
-                </p>
+
+              {/* Kasa Twi TTS Pack (Web Browser + Android APK) */}
+              <div className="rounded-xl border border-[#DAE2DB] bg-white p-2.5 dark:border-[#303734] dark:bg-[#171B19]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-semibold">Kasa Twi Voice (TTS)</p>
+                    <p className="text-[10px] text-[#52665A] dark:text-[#AEB7B2]">
+                      {offlineTtsStatus.status === 'ready'
+                        ? `Ready offline • ${formatMb(offlineTtsStatus.totalBytes)}`
+                        : offlineTtsStatus.status === 'bundled'
+                          ? 'Pre-bundled — unpacks on first speak'
+                          : offlineTtsStatus.status === 'downloading'
+                            ? `Downloading ${offlineTtsStatus.percent}% (${formatMb(offlineTtsStatus.downloadedBytes)} / ${formatMb(offlineTtsStatus.totalBytes)})`
+                            : offlineTtsStatus.status === 'verifying'
+                              ? 'Verifying SHA-256 checksum...'
+                              : offlineTtsStatus.status === 'error'
+                                ? offlineTtsStatus.errorMessage || 'Download failed. Tap Download to retry.'
+                                : `Not downloaded • ${formatMb(offlineTtsStatus.totalBytes)} one-time`}
+                    </p>
+                  </div>
+                  {offlineTtsStatus.status === 'downloading' || offlineTtsStatus.status === 'verifying' ? (
+                    <button
+                      type="button"
+                      onClick={() => void cancelOfflineTtsDownload()}
+                      className="shrink-0 rounded-lg border border-red-500 px-2 py-1 text-[10px] font-bold text-red-600 dark:text-red-400"
+                    >
+                      Cancel
+                    </button>
+                  ) : offlineTtsStatus.downloaded ? (
+                    <button
+                      type="button"
+                      onClick={() => void deleteOfflineTts()}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#DAE2DB] px-2 py-1 text-[10px] font-bold text-[#52665A] hover:text-red-600 dark:border-[#303734] dark:text-[#AEB7B2]"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Remove
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void downloadOfflineTts()}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#194D3D] px-2.5 py-1 text-[10px] font-bold text-white dark:bg-[#3AA775] dark:text-[#090B0A]"
+                    >
+                      <Download className="h-3 w-3" />
+                      Download
+                    </button>
+                  )}
+                </div>
+                {(offlineTtsStatus.status === 'downloading' || offlineTtsStatus.status === 'verifying') && (
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#DAE2DB] dark:bg-[#303734]">
+                    <div
+                      className="h-full rounded-full bg-[#194D3D] transition-all dark:bg-[#3AA775]"
+                      style={{ width: `${Math.max(4, offlineTtsStatus.percent)}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Kasa Twi ASR Pack (Android APK only) */}
+              {isAndroidPlatform && (
+                <div className="rounded-xl border border-[#DAE2DB] bg-white p-2.5 dark:border-[#303734] dark:bg-[#171B19]">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold">Kasa Twi Listening (ASR)</p>
+                      <p className="text-[10px] text-[#52665A] dark:text-[#AEB7B2]">
+                        {offlineAsrStatus.status === 'runtime_missing'
+                          ? 'Needs sherpa-onnx AAR in android/app/libs/ + APK rebuild.'
+                          : offlineAsrStatus.status === 'ready'
+                            ? `Ready offline • ${formatMb(offlineAsrStatus.totalBytes)}`
+                            : offlineAsrStatus.status === 'downloading'
+                              ? `Downloading ${offlineAsrStatus.percent}% (${formatMb(offlineAsrStatus.downloadedBytes)})`
+                              : offlineAsrStatus.status === 'verifying'
+                                ? 'Verifying checksum...'
+                                : offlineAsrStatus.status === 'error'
+                                  ? offlineAsrStatus.errorMessage || 'Download failed. Tap Download to retry.'
+                                  : `Not downloaded • ~${formatMb(offlineAsrStatus.totalBytes)} one-time`}
+                      </p>
+                    </div>
+                    {offlineAsrStatus.status === 'downloading' || offlineAsrStatus.status === 'verifying' ? (
+                      <button
+                        type="button"
+                        onClick={() => void cancelOfflineAsrDownload()}
+                        className="shrink-0 rounded-lg border border-red-500 px-2 py-1 text-[10px] font-bold text-red-600 dark:text-red-400"
+                      >
+                        Cancel
+                      </button>
+                    ) : offlineAsrStatus.downloaded ? (
+                      <button
+                        type="button"
+                        onClick={() => void deleteOfflineAsr()}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#DAE2DB] px-2 py-1 text-[10px] font-bold text-[#52665A] hover:text-red-600 dark:border-[#303734] dark:text-[#AEB7B2]"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        Remove
+                      </button>
+                    ) : offlineAsrStatus.runtimeAvailable ? (
+                      <button
+                        type="button"
+                        onClick={() => void downloadOfflineAsr()}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#194D3D] px-2.5 py-1 text-[10px] font-bold text-white dark:bg-[#3AA775] dark:text-[#090B0A]"
+                      >
+                        <Download className="h-3 w-3" />
+                        Download
+                      </button>
+                    ) : null}
+                  </div>
+                  {(offlineAsrStatus.status === 'downloading' || offlineAsrStatus.status === 'verifying') && (
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#DAE2DB] dark:bg-[#303734]">
+                      <div
+                        className="h-full rounded-full bg-[#CDA54D] transition-all"
+                        style={{ width: `${Math.max(4, offlineAsrStatus.percent)}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           </div>

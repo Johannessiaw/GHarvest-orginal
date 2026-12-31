@@ -23,6 +23,28 @@ import {
   type KasaRecordingSession,
 } from '../lib/kasaSpeechClient';
 import {
+  cancelKasaTtsDownload,
+  deleteKasaTtsModel,
+  downloadKasaTtsModel,
+  getKasaTtsStatus,
+  onKasaTtsProgress,
+  warmupKasaTts,
+  type OfflineTtsStatus,
+} from '../lib/kasaOfflineTts';
+import {
+  abortKasaAsrRecording,
+  cancelKasaAsrDownload,
+  deleteKasaAsrModel,
+  downloadKasaAsrModel,
+  getKasaAsrStatus,
+  onKasaAsrLimitReached,
+  onKasaAsrProgress,
+  startKasaAsrRecording,
+  stopAndTranscribeKasaAsr,
+  warmupKasaAsr,
+  type OfflineAsrStatus,
+} from '../lib/kasaOfflineAsr';
+import {
   isAsrSupported,
   isTtsSupported,
   listLocalVoices,
@@ -93,6 +115,8 @@ interface VoiceAssistantContextValue {
   messages: VoiceMessage[];
   kasaUrl: string;
   kasaStatus: KasaHealthState;
+  offlineTtsStatus: OfflineTtsStatus;
+  offlineAsrStatus: OfflineAsrStatus;
   speechBackendLabel: string;
   setKofiOpen: (open: boolean) => void;
   setLang: (lang: 'en-GH' | 'tw') => void;
@@ -102,6 +126,13 @@ interface VoiceAssistantContextValue {
   setKasaUrl: (url: string) => void;
   refreshKasaStatus: (overrideUrl?: string) => Promise<void>;
   reloadKasaModels: () => Promise<void>;
+  refreshOfflinePackStatus: () => Promise<void>;
+  downloadOfflineTts: () => Promise<void>;
+  cancelOfflineTtsDownload: () => Promise<void>;
+  deleteOfflineTts: () => Promise<void>;
+  downloadOfflineAsr: () => Promise<void>;
+  cancelOfflineAsrDownload: () => Promise<void>;
+  deleteOfflineAsr: () => Promise<void>;
   speak: (text: string) => void;
   stop: () => void;
   startListening: (autoSubmit?: boolean) => void;
@@ -161,6 +192,31 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     lastCheckedAt: null,
     detail: 'Checking local Kasa speech server...',
   });
+  const [offlineTtsStatus, setOfflineTtsStatus] = useState<OfflineTtsStatus>({
+    status: 'not_downloaded',
+    ready: false,
+    downloaded: false,
+    hasBundledAsset: false,
+    downloadedBytes: 0,
+    totalBytes: 112_161_740,
+    percent: 0,
+    freeStorageBytes: -1,
+    errorMessage: '',
+  });
+  const [offlineAsrStatus, setOfflineAsrStatus] = useState<OfflineAsrStatus>({
+    status: Capacitor.getPlatform() === 'android' ? 'not_downloaded' : 'unsupported',
+    runtimeAvailable: false,
+    downloaded: false,
+    ready: false,
+    downloadedBytes: 0,
+    totalBytes: 55 * 1024 * 1024,
+    percent: 0,
+    freeStorageBytes: -1,
+    errorMessage: '',
+  });
+  const isAndroidNative = Capacitor.getPlatform() === 'android';
+  const kasaAsrActiveRef = useRef(false);
+  const kasaAsrAutoSubmitRef = useRef(true);
   const [messages, setMessages] = useState<VoiceMessage[]>([
     {
       id: 'kofi-welcome',
@@ -231,23 +287,73 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   );
   const ttsSupported =
     prefs.lang === 'tw'
-      ? kasaReadyForTts || (isTtsSupported() && (hasTwiVoice || Capacitor.isNativePlatform()))
+      ? offlineTtsStatus.ready || kasaReadyForTts || (isTtsSupported() && hasTwiVoice)
       : isTtsSupported();
-  const asrSupported =
-    isAsrSupported() ||
-    (kasaReadyForAsr &&
-      typeof navigator !== 'undefined' &&
-      Boolean(navigator.mediaDevices?.getUserMedia));
+  const asrSupported = isAndroidNative
+    ? offlineAsrStatus.ready
+    : isAsrSupported() ||
+      (kasaReadyForAsr &&
+        typeof navigator !== 'undefined' &&
+        Boolean(navigator.mediaDevices?.getUserMedia));
 
-  const speechBackendLabel = Capacitor.getPlatform() === 'android' && prefs.lang === 'tw'
-    ? 'Offline Kasa Twi TTS • Android speech service ASR'
-    : kasaReadyForAsr || kasaReadyForTts
-      ? `Kasa Worker (ASR: ${kasaStatus.asrStatus}, TTS: ${kasaStatus.ttsStatus})`
-      : Capacitor.isNativePlatform()
-        ? 'Android device speech — Kasa worker offline'
-        : prefs.lang === 'tw'
-          ? 'Kasa Twi worker offline — Twi-capable device speech only'
-          : 'Browser English speech — Kasa worker offline';
+  const speechBackendLabel = isAndroidNative
+    ? `On-device Kasa (TTS: ${
+        offlineTtsStatus.ready
+          ? 'ready'
+          : offlineTtsStatus.status === 'downloading'
+            ? `${offlineTtsStatus.percent}%`
+            : 'not downloaded'
+      } • ASR: ${
+        offlineAsrStatus.ready
+          ? 'ready'
+          : offlineAsrStatus.status === 'downloading'
+            ? `${offlineAsrStatus.percent}%`
+            : offlineAsrStatus.status === 'runtime_missing'
+              ? 'runtime missing'
+              : 'not downloaded'
+      })`
+    : prefs.lang === 'tw'
+      ? offlineTtsStatus.ready
+        ? 'Kasa Twi TTS ready offline (in-browser)'
+        : offlineTtsStatus.status === 'downloading'
+          ? `Downloading Kasa Twi TTS ${offlineTtsStatus.percent}%`
+          : offlineTtsStatus.status === 'verifying'
+            ? 'Verifying Kasa Twi TTS...'
+            : kasaReadyForTts
+              ? 'Kasa Worker TTS ready'
+              : 'Download Kasa Twi voice pack once'
+      : 'Browser English speech • Local Kofi AI';
+
+  const refreshOfflinePackStatus = useCallback(async () => {
+    const tts = await getKasaTtsStatus();
+    setOfflineTtsStatus(tts);
+    if (isAndroidNative) {
+      const asr = await getKasaAsrStatus();
+      setOfflineAsrStatus(asr);
+    }
+  }, [isAndroidNative]);
+
+  useEffect(() => {
+    void refreshOfflinePackStatus();
+    const ttsSub = onKasaTtsProgress((status) => setOfflineTtsStatus(status));
+    const asrSub = isAndroidNative ? onKasaAsrProgress((status) => setOfflineAsrStatus(status)) : null;
+    return () => {
+      void ttsSub?.then((h) => h.remove()).catch(() => {});
+      void asrSub?.then((h) => h.remove()).catch(() => {});
+    };
+  }, [isAndroidNative, refreshOfflinePackStatus]);
+
+  useEffect(() => {
+    if ((kofiOpen || prefs.lang === 'tw') && offlineTtsStatus.ready) {
+      void warmupKasaTts();
+    }
+  }, [kofiOpen, offlineTtsStatus.ready, prefs.lang]);
+
+  useEffect(() => {
+    if (isAndroidNative && kofiOpen && offlineAsrStatus.ready) {
+      void warmupKasaAsr();
+    }
+  }, [isAndroidNative, kofiOpen, offlineAsrStatus.ready]);
 
   const refreshKasaStatus = useCallback(async (overrideUrl?: string) => {
     const target = overrideUrl !== undefined ? overrideUrl : kasaUrl;
@@ -256,6 +362,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   }, [kasaUrl]);
 
   useEffect(() => {
+    if (isAndroidNative) return;
     let retryTimer: number | undefined;
     let cancelled = false;
 
@@ -263,7 +370,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       const status = await probeKasaWorker(kasaUrl);
       if (cancelled) return;
       setKasaStatus(status);
-      if (status.asrStatus !== 'ready' || status.ttsStatus !== 'ready') {
+      if (kasaUrl && (status.asrStatus !== 'ready' || status.ttsStatus !== 'ready')) {
         retryTimer = window.setTimeout(() => void checkKasaStatus(), 10_000);
       }
     };
@@ -273,7 +380,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       cancelled = true;
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
-  }, [kasaUrl]);
+  }, [isAndroidNative, kasaUrl]);
 
   useEffect(() => {
     writeStorage(PREFS_KEY, prefs);
@@ -500,7 +607,8 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   );
 
   const readCurrentScreen = useCallback(() => {
-    const useBackend = Boolean(kasaStatus.url && (kasaStatus.serverReachable ?? kasaStatus.connected));
+    const useBackend =
+      !isAndroidNative && Boolean(kasaStatus.url && (kasaStatus.serverReachable ?? kasaStatus.connected));
     if (!useBackend) {
       const analysis = syncScreenToEngine();
       setMessages((prev) => [
@@ -702,9 +810,9 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         };
       let response: KofiBridgeTurnResult;
       let backendAudio: { audio_base64?: string; mime_type?: string } | undefined;
-      const useBackend = Boolean(
-        kasaStatus.url && (kasaStatus.serverReachable ?? kasaStatus.connected)
-      );
+      const useBackend =
+        !isAndroidNative &&
+        Boolean(kasaStatus.url && (kasaStatus.serverReachable ?? kasaStatus.connected));
 
       if (useBackend) {
         const { id, controller } = beginSpeechRequest();
@@ -793,7 +901,47 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     ]
   );
 
+  const finishKasaAsrTurn = useCallback(async () => {
+    if (!kasaAsrActiveRef.current) return;
+    kasaAsrActiveRef.current = false;
+    setIsListening(false);
+    setIsProcessingSpeech(true);
+    setInterimTranscript('Transcribing on device with Kasa ASR...');
+    try {
+      const transcript = await stopAndTranscribeKasaAsr(prefs.lang);
+      setIsProcessingSpeech(false);
+      setInterimTranscript('');
+      if (!transcript) {
+        setLastError('Kasa ASR heard silence. Please try speaking closer to the mic.');
+        return;
+      }
+      if (kasaAsrAutoSubmitRef.current) {
+        void processCommand(transcript);
+      }
+    } catch (err) {
+      setIsProcessingSpeech(false);
+      setInterimTranscript('');
+      const msg = err instanceof Error ? err.message : 'Kasa Twi ASR failed on this device.';
+      setLastError(msg);
+      showToast(msg, 'warning');
+    }
+  }, [prefs.lang, processCommand, showToast]);
+
+  useEffect(() => {
+    if (!isAndroidNative) return;
+    const limitSub = onKasaAsrLimitReached(() => {
+      void finishKasaAsrTurn();
+    });
+    return () => {
+      void limitSub?.then((h) => h.remove()).catch(() => {});
+    };
+  }, [finishKasaAsrTurn, isAndroidNative]);
+
   const stopListening = useCallback(() => {
+    if (kasaAsrActiveRef.current) {
+      void finishKasaAsrTurn();
+      return;
+    }
     if (kasaRecRef.current) {
       kasaRecRef.current.stop();
       kasaRecRef.current = null;
@@ -804,11 +952,15 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     }
     setIsListening(false);
     setInterimTranscript('');
-  }, []);
+  }, [finishKasaAsrTurn]);
 
   const setLanguage = useCallback((lang: 'en-GH' | 'tw') => {
     cancelSpeech();
     voiceRequestIdRef.current += 1;
+    if (kasaAsrActiveRef.current) {
+      kasaAsrActiveRef.current = false;
+      void abortKasaAsrRecording();
+    }
     kasaRecRef.current?.abort();
     kasaRecRef.current = null;
     asrRef.current?.abort();
@@ -834,7 +986,41 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         setIsProcessingSpeech(false);
       }
 
-      // Android uses the device speech service; browser voice can use the optional Kasa worker.
+      // 1. On Android APK: strictly use YOUR on-device Kasa ASR model (zero API, zero Google Speech Services).
+      if (isAndroidNative) {
+        if (!offlineAsrStatus.runtimeAvailable) {
+          const msg =
+            'On-device Kasa ASR runtime is missing from this APK. Add sherpa-onnx Android AAR to android/app/libs/ and rebuild.';
+          setLastError(msg);
+          showToast(msg, 'warning');
+          return;
+        }
+        if (!offlineAsrStatus.ready) {
+          const msg =
+            'Kasa Twi listening pack is not downloaded yet. Open Voice Settings to download it once.';
+          setLastError(msg);
+          showToast(msg, 'warning');
+          return;
+        }
+        kasaAsrAutoSubmitRef.current = autoSubmit;
+        void startKasaAsrRecording()
+          .then(() => {
+            kasaAsrActiveRef.current = true;
+            setIsListening(true);
+            setInterimTranscript('Listening on device (Kasa ASR)... tap mic when done.');
+          })
+          .catch((err: unknown) => {
+            kasaAsrActiveRef.current = false;
+            setIsListening(false);
+            setInterimTranscript('');
+            const msg = err instanceof Error ? err.message : 'Could not start Kasa ASR recording.';
+            setLastError(msg);
+            showToast(msg, 'warning');
+          });
+        return;
+      }
+
+      // 2. Desktop browser dev preview: optional local Kasa worker if explicitly configured.
       if (!Capacitor.isNativePlatform() && kasaReadyForAsr && kasaStatus.url) {
         const voiceRequestId = ++voiceRequestIdRef.current;
         const rec = startKasaVoiceTurn({
@@ -908,7 +1094,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         return;
       }
 
-      // 2. Use browser recognition only with the Twi locale; never switch to English.
+      // 3. Browser fallback for non-Android web preview.
       const session = startAsrSession({
         lang: prefs.lang,
         continuous: false,
@@ -943,14 +1129,17 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       buildRemoteContext,
       cancelSpeech,
       executeActions,
+      isAndroidNative,
       isListening,
       isProcessingSpeech,
       kasaReadyForAsr,
+      kasaReadyForTts,
       kasaStatus.url,
       lastProductId,
+      offlineAsrStatus.ready,
+      offlineAsrStatus.runtimeAvailable,
       playBackendAudio,
       prefs.lang,
-      prefs.rate,
       processCommand,
       selectedProduct?.id,
       showToast,
@@ -962,12 +1151,67 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
 
   useEffect(() => {
     return () => {
+      if (kasaAsrActiveRef.current) {
+        kasaAsrActiveRef.current = false;
+        void abortKasaAsrRecording();
+      }
       kasaRecRef.current?.abort();
       asrRef.current?.abort();
       stopKasaAudio();
       stopSpeaking();
     };
   }, []);
+
+  const downloadOfflineTts = useCallback(async () => {
+    setLastError(null);
+    try {
+      const status = await downloadKasaTtsModel();
+      setOfflineTtsStatus(status);
+      showToast('Kasa Twi voice pack is ready offline.', 'success');
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Could not download Kasa Twi voice pack.';
+      setLastError(msg);
+      showToast(msg, 'warning');
+    }
+  }, [showToast]);
+
+  const cancelOfflineTtsDownload = useCallback(async () => {
+    await cancelKasaTtsDownload();
+  }, []);
+
+  const deleteOfflineTts = useCallback(async () => {
+    stop();
+    const status = await deleteKasaTtsModel();
+    setOfflineTtsStatus(status);
+    showToast('Removed cached Kasa Twi voice pack.', 'info');
+  }, [showToast, stop]);
+
+  const downloadOfflineAsr = useCallback(async () => {
+    setLastError(null);
+    try {
+      const status = await downloadKasaAsrModel();
+      setOfflineAsrStatus(status);
+      showToast('Kasa Twi listening pack is ready offline.', 'success');
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Could not download Kasa Twi listening pack.';
+      setLastError(msg);
+      showToast(msg, 'warning');
+    }
+  }, [showToast]);
+
+  const cancelOfflineAsrDownload = useCallback(async () => {
+    await cancelKasaAsrDownload();
+  }, []);
+
+  const deleteOfflineAsr = useCallback(async () => {
+    if (kasaAsrActiveRef.current) {
+      kasaAsrActiveRef.current = false;
+      void abortKasaAsrRecording();
+    }
+    const status = await deleteKasaAsrModel();
+    setOfflineAsrStatus(status);
+    showToast('Removed cached Kasa Twi listening pack.', 'info');
+  }, [showToast]);
 
   const handleSetKasaUrl = useCallback((url: string) => {
     const cleaned = saveKasaUrl(url);
@@ -1009,6 +1253,8 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         messages,
         kasaUrl,
         kasaStatus,
+        offlineTtsStatus,
+        offlineAsrStatus,
         speechBackendLabel,
         setKofiOpen,
         setLang: setLanguage,
@@ -1018,6 +1264,13 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         setKasaUrl: handleSetKasaUrl,
         refreshKasaStatus,
         reloadKasaModels,
+        refreshOfflinePackStatus,
+        downloadOfflineTts,
+        cancelOfflineTtsDownload,
+        deleteOfflineTts,
+        downloadOfflineAsr,
+        cancelOfflineAsrDownload,
+        deleteOfflineAsr,
         speak,
         stop,
         startListening,

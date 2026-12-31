@@ -87,9 +87,7 @@ export function listLocalVoices(): SpeechVoiceOption[] {
 }
 
 export function stopSpeaking(): void {
-  if (Capacitor.getPlatform() === 'android') {
-    stopKasaTwiOffline();
-  }
+  stopKasaTwiOffline();
   if (Capacitor.isNativePlatform()) {
     void TextToSpeech.stop().catch(() => {});
     return;
@@ -171,8 +169,8 @@ export function speakText(rawText: string, options: SpeakOptions = {}): boolean 
     const voice = pickBestVoice(lang, options.voiceURI);
 
     if (lang === 'tw' && !voice) {
-      options.onError?.('No Twi browser voice is available. Connect the Kasa Twi TTS worker.');
-      return false;
+      void speakKasaTwiOffline(text, options);
+      return true;
     }
 
     if (voice) {

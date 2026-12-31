@@ -26,6 +26,17 @@ const kofiPersistenceShimPlugin: Plugin = {
 
 export default defineConfig({
   plugins: [kofiPersistenceShimPlugin, react(), tailwindcss()],
+  resolve: {
+    alias: [
+      {
+        find: /^onnxruntime-web$/,
+        replacement: path.resolve(__dirname, 'node_modules/onnxruntime-web/dist/ort.min.mjs'),
+      },
+    ],
+  },
+  optimizeDeps: {
+    exclude: ['onnxruntime-web'],
+  },
   server: {
     host: '0.0.0.0',
     port: 3000,

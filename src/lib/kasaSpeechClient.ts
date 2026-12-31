@@ -47,8 +47,7 @@ export interface KasaRemoteContext {
 export class KasaUnavailableError extends Error {}
 
 const configuredWorkerUrl = (import.meta.env.VITE_KASA_SPEECH_URL as string | undefined)?.trim();
-const DEFAULT_WORKER_URL =
-  configuredWorkerUrl || (Capacitor.isNativePlatform() ? '' : '/kasa-api');
+const DEFAULT_WORKER_URL = configuredWorkerUrl || '';
 const STORAGE_KEY = 'gharvest_kasa_worker_url';
 
 export function getStoredKasaUrl(): string {
