@@ -1,7 +1,6 @@
 import type {
   ActivityItem,
   AppNotification,
-  CommunityPost,
   ConversationThread,
   FoodCategoryExample,
   GhanaDestination,
@@ -10,11 +9,8 @@ import type {
   MarketCategoryInfo,
   MarketServiceInfo,
   MarketplaceItem,
-  OutbreakItem,
-  ReelItem,
   RiderProfile,
   TransportOption,
-  TrendingItem,
 } from '../types';
 import { createDemoProduceListings, getProduceImageUrl } from './produceImages';
 
@@ -735,139 +731,6 @@ export const SAMPLE_ACTIVITIES: ActivityItem[] = [
     title: 'Staff review completed',
     subtitle: 'Marketplace listing has been approved for distribution.',
     timestamp: 'Today',
-  },
-];
-
-export const INITIAL_TRENDING: TrendingItem[] = [
-  {
-    id: 'tr-1',
-    name: 'Tomato',
-    price: 'GH₵ 45 / crate',
-    change: '+12%',
-    positive: true,
-    imageUrl: '/assets/images/marketplace/tomato.jpg',
-  },
-  {
-    id: 'tr-2',
-    name: 'Maize',
-    price: 'GH₵ 220 / bag',
-    change: '+6%',
-    positive: true,
-    imageUrl: '/assets/images/marketplace/maize.jpg',
-  },
-  {
-    id: 'tr-3',
-    name: 'Pepper',
-    price: 'GH₵ 60 / crate',
-    change: '+9%',
-    positive: true,
-    imageUrl: '/assets/images/marketplace/agronomy.jpg',
-  },
-];
-
-export const INITIAL_OUTBREAKS: OutbreakItem[] = [
-  {
-    id: 'ob-1',
-    title: 'Tomato blight',
-    region: 'Bono East',
-    severity: 'High',
-    description: 'Inspect lower leaves daily after rain and space rows for better airflow.',
-    date: 'Updated today',
-  },
-  {
-    id: 'ob-2',
-    title: 'Okra leaf curl',
-    region: 'Ashanti',
-    severity: 'Medium',
-    description: 'Monitor whitefly populations early and remove heavily affected shoots.',
-    date: 'Yesterday',
-  },
-  {
-    id: 'ob-3',
-    title: 'Plantain sigatoka',
-    region: 'Eastern',
-    severity: 'Low',
-    description: 'Prune dry leaves promptly to reduce fungal spread across plots.',
-    date: '2 days ago',
-  },
-];
-
-export const INITIAL_REELS: ReelItem[] = [
-  {
-    id: 'reel-1',
-    author: 'Ama K.',
-    title: 'Morning tomato harvest sorting in Techiman',
-    duration: '0:42',
-    gradientFrom: '#194D3D',
-    gradientTo: '#2A6A4F',
-  },
-  {
-    id: 'reel-2',
-    author: 'Kojo Farms',
-    title: 'Proper maize bagging to prevent post-harvest loss',
-    duration: '1:15',
-    gradientFrom: '#0E3A2C',
-    gradientTo: '#CDA54D',
-  },
-  {
-    id: 'reel-3',
-    author: 'GHarvest Staff',
-    title: 'How escrow protection keeps buyers & sellers safe',
-    duration: '0:58',
-    gradientFrom: '#1F4B3B',
-    gradientTo: '#3AA775',
-  },
-];
-
-export const INITIAL_POSTS: CommunityPost[] = [
-  {
-    id: 'post-1',
-    author: 'Ama Mensah',
-    role: 'Verified Tomato Farmer • Techiman',
-    time: '2h ago',
-    body: 'Fresh crates of Grade-A tomatoes harvested at dawn today. Moisture levels are ideal for Kumasi and Accra market runs — looking for a reliable pickup or aboboya share.',
-    imageUrl: '/assets/images/marketplace/tomato.jpg',
-    reactions: { '👍': 14, '❤️': 6 },
-    comments: [
-      {
-        id: 'c-1',
-        postId: 'post-1',
-        author: 'Yaw Boateng',
-        text: 'Are you still loading near Techiman Central Station this afternoon?',
-        timestamp: '1h ago',
-        replies: [
-          {
-            id: 'c-1-1',
-            postId: 'post-1',
-            author: 'Ama Mensah',
-            text: 'Yes! We will be ready by 3:00 PM with 20 crates.',
-            timestamp: '45m ago',
-            replies: [],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'post-2',
-    author: 'GHarvest Extension Team',
-    role: 'Official Staff Update',
-    time: '5h ago',
-    body: 'Rainfall tip for Bono East and Ashanti growers: clear drainage channels around yam mounds and maize beds ahead of tonight’s showers to prevent root rot.',
-    imageUrl: '/assets/images/marketplace/agronomy.jpg',
-    isStaffPost: true,
-    reactions: { '👍': 28, '😍': 9 },
-    comments: [],
-  },
-  {
-    id: 'post-3',
-    author: 'Kwame Boakye',
-    role: 'Maize Grower • Tamale',
-    time: '1d ago',
-    body: 'Sun-dried white maize sacks ready for bulk inspection. Clean grain, well sealed, and stored off the floor.',
-    imageUrl: '/assets/images/marketplace/maize.jpg',
-    reactions: { '👍': 11 },
-    comments: [],
   },
 ];
 

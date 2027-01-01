@@ -101,7 +101,7 @@ const AppRouter: React.FC = () => {
     return (
       <>
         <StaffPortalWebsite onBackToApp={() => navigateToPath('/')} />
-        <GlobalVoiceDock elevatedBottom={false} />
+        <GlobalVoiceDock />
         <KofiVoiceModal />
       </>
     );
@@ -127,7 +127,7 @@ const AppRouter: React.FC = () => {
           onSetTransportPrefill={setTransportPrefill}
         />
       )}
-      <GlobalVoiceDock elevatedBottom={route === 'main'} />
+      <GlobalVoiceDock />
       <KofiVoiceModal />
     </>
   );

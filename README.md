@@ -5,7 +5,7 @@ GHarvest is a React + TypeScript + Vite web application rewritten from the origi
 ## Features
 
 - **Onboarding & Authentication**: Splash carousel and sign-in flows (guest skip, mobile phone code flow, Google email entry, account creation, and staff console access).
-- **Home & Community Feed**: Quick actions, trending produce prices, crop disease outbreak advisories, field update clips, post composer with photo uploads, emoji reactions, and threaded comments.
+- **Home & Community**: Quick actions, an auto-advancing produce price card, current crop advisories, member status updates that expire after 24 hours, and staff-authored Community posts with reactions and comments. Statuses and app content remain device-local until a production API is hosted.
 - **Marketplace**: Landing screen, food & service categories, search & filterable catalog, produce detail with farm trace map, cart with 4.5% GHarvest fee, local checkout (Payment pending), order history, and sell listing form with map pin picker.
 - **Transport & Maps**: Interactive OpenStreetMap/Leaflet routing map across Ghana, 9 transport types with fare estimates, GPS pickup with Accra fallback, driver online toggle, and vehicle registration flow.
 - **Profile & Verification**: Avatar photo upload, account details, 5-step Ghanaian ID verification submission, device-local demo conversations, and theme/notification/location settings.
@@ -14,6 +14,8 @@ GHarvest is a React + TypeScript + Vite web application rewritten from the origi
 ## Standalone Local Mode
 
 All data (sessions, user directory, listings, cart, orders, posts, notifications, chats, verification submissions, and transport registrations) is persisted in `localStorage`. Real payment charging, live driver dispatch, remote password resets, weather APIs, and the Kofi voice sidecar are not connected in standalone mode.
+
+The provider-neutral Home and Community API contract is documented in [docs/home-community-api.md](docs/home-community-api.md). The contract defines server-enforced staff posting, shared status updates, media uploads, and 24-hour expiry; it is not connected until the app's production hosting and authentication provider are selected.
 
 ## Development
 

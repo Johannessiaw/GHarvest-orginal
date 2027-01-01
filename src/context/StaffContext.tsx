@@ -16,9 +16,6 @@ import {
 import {
   INITIAL_CONVERSATIONS,
   INITIAL_NOTIFICATIONS,
-  INITIAL_OUTBREAKS,
-  INITIAL_POSTS,
-  INITIAL_TRENDING,
 } from '../data/catalog';
 import {
   CEO_ALL_PERMISSIONS,
@@ -43,6 +40,7 @@ const TRANSPORT_REQ_KEY = 'gharvest_transport_requests';
 const DRIVER_REG_KEY = 'gharvest_driver_registered';
 const STAFF_ACCOUNTS_KEY = 'gharvest_staff_accounts';
 const AUDIT_LOGS_KEY = 'gharvest_audit_logs';
+const SAMPLE_COMMUNITY_POST_IDS = new Set(['post-1', 'post-2', 'post-3']);
 
 export interface ActiveStaffSession {
   accountId: string;
@@ -148,7 +146,9 @@ const StaffContext = createContext<StaffContextValue | null>(null);
 
 export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [posts, setPosts] = useState<CommunityPost[]>(() =>
-    readStorage<CommunityPost[]>(POSTS_KEY, INITIAL_POSTS)
+    readStorage<CommunityPost[]>(POSTS_KEY, []).filter(
+      (post) => !SAMPLE_COMMUNITY_POST_IDS.has(post.id)
+    )
   );
   const [notifications, setNotifications] = useState<AppNotification[]>(() =>
     readStorage<AppNotification[]>(NOTIFS_KEY, INITIAL_NOTIFICATIONS)
@@ -928,7 +928,6 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         positive: true,
         imageUrl: e.imageDataUrl,
       })),
-    ...INITIAL_TRENDING,
   ];
 
   const outbreaks: OutbreakItem[] = [
@@ -937,12 +936,12 @@ export const StaffProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       .map((e) => ({
         id: e.id,
         title: e.title,
+        imageUrl: e.imageDataUrl,
         region: e.region || 'Ghana',
         severity: e.severity || 'Medium',
         description: e.description,
         date: 'Staff alert',
       })),
-    ...INITIAL_OUTBREAKS,
   ];
 
   const sellerDrafts = staffContent.filter((e) => e.type === 'sellerDraft');

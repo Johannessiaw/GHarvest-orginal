@@ -26,6 +26,33 @@ const kofiPersistenceShimPlugin: Plugin = {
 
 export default defineConfig({
   plugins: [kofiPersistenceShimPlugin, react(), tailwindcss()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/scheduler/')) {
+            return 'react-vendor';
+          }
+          if (id.includes('node_modules/leaflet/')) {
+            return 'leaflet';
+          }
+          if (id.includes('node_modules/lucide-react/')) {
+            return 'lucide';
+          }
+          if (id.includes('/src/screens/staff/')) {
+            return 'staff';
+          }
+          if (id.includes('/src/screens/transport/')) {
+            return 'transport';
+          }
+          if (id.includes('/src/screens/marketplace/')) {
+            return 'marketplace';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   resolve: {
     alias: [
       {

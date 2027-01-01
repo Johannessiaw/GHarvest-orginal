@@ -105,6 +105,7 @@ export interface SpeakOptions {
   rate?: number;
   pitch?: number;
   voiceURI?: string;
+  allowOfflineTwiFallback?: boolean;
   onStart?: () => void;
   onEnd?: () => void;
   onError?: (err: string) => void;
@@ -168,9 +169,13 @@ export function speakText(rawText: string, options: SpeakOptions = {}): boolean 
     const lang = options.lang || 'en-GH';
     const voice = pickBestVoice(lang, options.voiceURI);
 
-    if (lang === 'tw' && !voice) {
+    if (lang === 'tw' && !voice && options.allowOfflineTwiFallback !== false) {
       void speakKasaTwiOffline(text, options);
       return true;
+    }
+    if (lang === 'tw' && !voice) {
+      options.onError?.('No Twi voice is available. Connect the Kasa TTS service or enable the offline Twi voice pack.');
+      return false;
     }
 
     if (voice) {

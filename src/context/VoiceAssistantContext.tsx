@@ -109,6 +109,7 @@ interface VoiceAssistantContextValue {
   voiceURI?: string;
   isSpeaking: boolean;
   isListening: boolean;
+  isConversationActive: boolean;
   isProcessingSpeech: boolean;
   interimTranscript: string;
   lastError: string | null;
@@ -134,11 +135,11 @@ interface VoiceAssistantContextValue {
   downloadOfflineAsr: () => Promise<void>;
   cancelOfflineAsrDownload: () => Promise<void>;
   deleteOfflineAsr: () => Promise<void>;
-  speak: (text: string) => void;
+  speak: (text: string, allowOfflineTwiFallback?: boolean) => void;
   stop: () => void;
   startListening: (autoSubmit?: boolean) => void;
   stopListening: () => void;
-  processCommand: (text: string) => void;
+  processCommand: (text: string, allowOfflineTwiFallback?: boolean) => void;
   readCurrentScreen: () => void;
   registerHandlers: (handlers: VoiceNavHandlers) => void;
   clearError: () => void;
@@ -178,6 +179,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   const [voices, setVoices] = useState<SpeechVoiceOption[]>([]);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isListening, setIsListening] = useState(false);
+  const [isConversationActive, setIsConversationActive] = useState(false);
   const [isProcessingSpeech, setIsProcessingSpeech] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState('');
   const [lastError, setLastError] = useState<string | null>(null);
@@ -256,6 +258,20 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   const speechRequestIdRef = useRef(0);
   const speechAbortRef = useRef<AbortController | null>(null);
   const voiceRequestIdRef = useRef(0);
+  const conversationActiveRef = useRef(false);
+  const nextListenTimerRef = useRef<number | null>(null);
+  const startListeningRef = useRef<(autoSubmit?: boolean) => void>(() => {});
+
+  const scheduleAutoListen = useCallback((delay = 500) => {
+    if (!conversationActiveRef.current) return;
+    if (nextListenTimerRef.current !== null) {
+      window.clearTimeout(nextListenTimerRef.current);
+    }
+    nextListenTimerRef.current = window.setTimeout(() => {
+      nextListenTimerRef.current = null;
+      if (conversationActiveRef.current) startListeningRef.current(true);
+    }, delay);
+  }, []);
 
   const bridgeRef = useRef<GHarvestKofiBridge | null>(null);
   if (!bridgeRef.current) {
@@ -306,15 +322,9 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             : 'not downloaded'
       }`
     : prefs.lang === 'tw'
-      ? offlineTtsStatus.ready
-        ? 'Kasa Twi TTS ready offline (in-browser)'
-        : offlineTtsStatus.status === 'downloading'
-          ? `Downloading Kasa Twi TTS ${offlineTtsStatus.percent}%`
-          : offlineTtsStatus.status === 'verifying'
-            ? 'Verifying Kasa Twi TTS...'
-            : kasaReadyForTts
-              ? 'Kasa Worker TTS ready'
-              : 'Download Kasa Twi voice pack once'
+      ? kasaReadyForTts
+        ? 'Kasa Worker TTS ready'
+        : 'Kasa Twi TTS service unavailable'
       : 'Browser English speech • Local Kofi AI';
 
   const refreshOfflinePackStatus = useCallback(async () => {
@@ -337,10 +347,10 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   }, [isAndroidNative, refreshOfflinePackStatus]);
 
   useEffect(() => {
-    if ((kofiOpen || prefs.lang === 'tw') && offlineTtsStatus.ready) {
+    if (isAndroidNative && kofiOpen && offlineTtsStatus.ready) {
       void warmupKasaTts();
     }
-  }, [kofiOpen, offlineTtsStatus.ready, prefs.lang]);
+  }, [isAndroidNative, kofiOpen, offlineTtsStatus.ready]);
 
   useEffect(() => {
     if (isAndroidNative && kofiOpen && offlineAsrStatus.ready) {
@@ -410,7 +420,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   }, [cancelSpeech, isListening]);
 
   const speak = useCallback(
-    (text: string) => {
+    (text: string, allowOfflineTwiFallback = isAndroidNative) => {
       if (!text.trim()) return;
       setLastError(null);
       cancelSpeech();
@@ -431,6 +441,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             if (requestId === speechRequestIdRef.current) {
               speechAbortRef.current = null;
               setIsSpeaking(false);
+              scheduleAutoListen();
             }
           },
           onError: (msg) => {
@@ -444,17 +455,22 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
               lang: prefs.lang,
               rate: prefs.rate,
               voiceURI: prefs.voiceURI,
+              allowOfflineTwiFallback,
               signal: controller.signal,
               onStart: () => {
                 if (requestId === speechRequestIdRef.current) setIsSpeaking(true);
               },
               onEnd: () => {
-                if (requestId === speechRequestIdRef.current) setIsSpeaking(false);
+                if (requestId === speechRequestIdRef.current) {
+                  setIsSpeaking(false);
+                  scheduleAutoListen();
+                }
               },
               onError: (fallbackErr) => {
                 if (requestId !== speechRequestIdRef.current) return;
                 setIsSpeaking(false);
                 setLastError(fallbackErr);
+                scheduleAutoListen();
               },
             });
           },
@@ -466,6 +482,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         lang: prefs.lang,
         rate: prefs.rate,
         voiceURI: prefs.voiceURI,
+        allowOfflineTwiFallback,
         signal: controller.signal,
         onStart: () => {
           if (requestId === speechRequestIdRef.current) setIsSpeaking(true);
@@ -474,6 +491,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
           if (requestId === speechRequestIdRef.current) {
             speechAbortRef.current = null;
             setIsSpeaking(false);
+            scheduleAutoListen();
           }
         },
         onError: (msg) => {
@@ -481,12 +499,38 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
           speechAbortRef.current = null;
           setIsSpeaking(false);
           setLastError(msg);
+          scheduleAutoListen();
         },
       });
-      if (!started) setIsSpeaking(false);
+      if (!started) {
+        setIsSpeaking(false);
+        scheduleAutoListen();
+      }
     },
-    [cancelSpeech, kasaReadyForTts, kasaStatus.url, prefs.lang, prefs.rate, prefs.voiceURI]
+    [
+      cancelSpeech,
+      isAndroidNative,
+      kasaReadyForTts,
+      kasaStatus.url,
+      prefs.lang,
+      prefs.rate,
+      prefs.voiceURI,
+      scheduleAutoListen,
+    ]
   );
+
+  const handleNoSpeech = useCallback(() => {
+    setIsListening(false);
+    setIsProcessingSpeech(false);
+    setInterimTranscript('');
+    if (!conversationActiveRef.current) return;
+    speak(
+      prefs.lang === 'tw'
+        ? 'Mewɔ ha. Sɛ wopɛ sɛ wokɔ so a, kasa bio.'
+        : "I'm here whenever you're ready. What would you like to do next?",
+      false
+    );
+  }, [prefs.lang, speak]);
 
   const getCurrentScreenMeta = useCallback((): { screenName: string; title: string } => {
     const h = handlersRef.current;
@@ -594,17 +638,21 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
           if (requestId === speechRequestIdRef.current) setIsSpeaking(true);
         },
         onEnd: () => {
-          if (requestId === speechRequestIdRef.current) setIsSpeaking(false);
+          if (requestId === speechRequestIdRef.current) {
+            setIsSpeaking(false);
+            scheduleAutoListen();
+          }
         },
         onError: (message) => {
           if (requestId !== speechRequestIdRef.current) return;
           setIsSpeaking(false);
           setLastError(message);
+          scheduleAutoListen();
         },
       });
       return true;
     },
-    [prefs.rate]
+    [prefs.rate, scheduleAutoListen]
   );
 
   const readCurrentScreen = useCallback(() => {
@@ -799,10 +847,47 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
     ]
   );
 
+  const handleDirectCommand = useCallback(
+    (text: string) => {
+      const currentHandlers = handlersRef.current;
+      const direct = bridgeRef.current!.respondDirect(text, prefs.lang, {
+        appRoute: currentHandlers.appRoute,
+        listings: allListings,
+        lastProductId: selectedProduct?.id || lastProductId,
+      });
+      if (!direct) return false;
+
+      setMessages((prev) => [
+        ...prev.slice(-24),
+        { id: `u-${Date.now()}`, sender: 'user', text: text.trim() },
+        ...(direct.reply
+          ? [{ id: `k-${Date.now() + 1}`, sender: 'kofi' as const, text: direct.reply, intent: direct.intent }]
+          : []),
+      ]);
+      executeActions(direct.actions);
+      if (direct.reply && direct.intent !== 'stop_speaking') {
+        speak(direct.reply);
+      } else {
+        scheduleAutoListen();
+      }
+      return true;
+    },
+    [
+      allListings,
+      executeActions,
+      lastProductId,
+      prefs.lang,
+      scheduleAutoListen,
+      selectedProduct?.id,
+      speak,
+    ]
+  );
+
   const processCommand = useCallback(
-    async (rawText: string) => {
+    async (rawText: string, allowOfflineTwiFallback = isAndroidNative) => {
       const cleaned = rawText.trim();
       if (!cleaned) return;
+      if (handleDirectCommand(cleaned)) return;
       const h = handlersRef.current;
       const bridgeContext = {
           appRoute: h.appRoute,
@@ -848,6 +933,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             );
           } else {
             setLastError(error instanceof Error ? error.message : 'Kasa chat request failed.');
+            scheduleAutoListen(1_000);
             return;
           }
         }
@@ -880,8 +966,10 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       if (response.reply && response.intent !== 'stop_speaking') {
         const requestId = speechRequestIdRef.current;
         if (!playBackendAudio(backendAudio?.audio_base64, backendAudio?.mime_type, requestId)) {
-          speak(response.reply);
+          speak(response.reply, allowOfflineTwiFallback);
         }
+      } else {
+        scheduleAutoListen();
       }
     },
     [
@@ -889,6 +977,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       beginSpeechRequest,
       buildRemoteContext,
       executeActions,
+      handleDirectCommand,
       kasaReadyForTts,
       kasaStatus.connected,
       kasaStatus.serverReachable,
@@ -899,6 +988,8 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       selectedProduct?.id,
       speak,
       syncScreenToEngine,
+      isAndroidNative,
+      scheduleAutoListen,
     ]
   );
 
@@ -913,7 +1004,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       setIsProcessingSpeech(false);
       setInterimTranscript('');
       if (!transcript) {
-        setLastError('Kasa ASR heard silence. Please try speaking closer to the mic.');
+        handleNoSpeech();
         return;
       }
       if (kasaAsrAutoSubmitRef.current) {
@@ -926,7 +1017,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       setLastError(msg);
       showToast(msg, 'warning');
     }
-  }, [prefs.lang, processCommand, showToast]);
+  }, [handleNoSpeech, prefs.lang, processCommand, showToast]);
 
   useEffect(() => {
     if (!isAndroidNative) return;
@@ -939,6 +1030,12 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   }, [finishKasaAsrTurn, isAndroidNative]);
 
   const stopListening = useCallback(() => {
+    conversationActiveRef.current = false;
+    setIsConversationActive(false);
+    if (nextListenTimerRef.current !== null) {
+      window.clearTimeout(nextListenTimerRef.current);
+      nextListenTimerRef.current = null;
+    }
     if (kasaAsrActiveRef.current) {
       void finishKasaAsrTurn();
       return;
@@ -955,6 +1052,12 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
   }, [finishKasaAsrTurn]);
 
   const setLanguage = useCallback((lang: 'en-GH' | 'tw') => {
+    conversationActiveRef.current = false;
+    setIsConversationActive(false);
+    if (nextListenTimerRef.current !== null) {
+      window.clearTimeout(nextListenTimerRef.current);
+      nextListenTimerRef.current = null;
+    }
     cancelSpeech();
     voiceRequestIdRef.current += 1;
     if (kasaAsrActiveRef.current) {
@@ -973,12 +1076,18 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
 
   const startListening = useCallback(
     (autoSubmit = true) => {
-      stop();
-      setLastError(null);
       if (isListening) {
         stopListening();
         return;
       }
+      conversationActiveRef.current = autoSubmit;
+      setIsConversationActive(autoSubmit);
+      if (nextListenTimerRef.current !== null) {
+        window.clearTimeout(nextListenTimerRef.current);
+        nextListenTimerRef.current = null;
+      }
+      stop();
+      setLastError(null);
       if (isProcessingSpeech) {
         voiceRequestIdRef.current += 1;
         kasaRecRef.current?.abort();
@@ -1002,6 +1111,8 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             const msg = err instanceof Error ? err.message : 'Could not start Kasa ASR recording.';
             setLastError(msg);
             showToast(msg, 'warning');
+            conversationActiveRef.current = false;
+            setIsConversationActive(false);
           });
         return;
       }
@@ -1011,6 +1122,8 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         const voiceRequestId = ++voiceRequestIdRef.current;
         let streamedReply = '';
         let streamedSpeechRequestId: number | null = null;
+        let streamedAudioReceived = false;
+        let directCommandHandled = false;
         const rec = startKasaVoiceTurn({
           url: kasaStatus.url,
           sessionId: sessionIdRef.current,
@@ -1024,6 +1137,12 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             setIsProcessingSpeech(true);
             setInterimTranscript('Transcribing locally with Kasa ASR...');
           },
+          onNoSpeech: handleNoSpeech,
+          onTranscript: (transcript) => {
+            if (!directCommandHandled) {
+              directCommandHandled = handleDirectCommand(transcript);
+            }
+          },
           context: buildRemoteContext(),
           synthesize: !Capacitor.isNativePlatform() && prefs.lang === 'tw' && kasaReadyForTts,
           onAudioChunk: (base64, mimeType, isLast, isAlert) => {
@@ -1035,6 +1154,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             ) {
               return;
             }
+            streamedAudioReceived = true;
             enqueueBase64Wav(base64, mimeType, prefs.rate, {
               onStart: () => {
                 if (streamedSpeechRequestId === speechRequestIdRef.current) setIsSpeaking(true);
@@ -1042,6 +1162,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
               onEnd: () => {
                 if (isLast && streamedSpeechRequestId === speechRequestIdRef.current) {
                   setIsSpeaking(false);
+                  scheduleAutoListen();
                 }
               },
               onError: (message) => {
@@ -1051,7 +1172,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
                 const fallback = streamedReply;
                 streamedReply = '';
                 streamedSpeechRequestId = null;
-                if (fallback) speak(fallback);
+                if (fallback) speak(fallback, false);
               },
             });
           },
@@ -1059,9 +1180,10 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             if (voiceRequestId !== voiceRequestIdRef.current) return;
             setIsProcessingSpeech(false);
             setInterimTranscript('');
+            if (directCommandHandled) return;
             const spoken = result.transcript?.trim();
             if (!spoken) {
-              setLastError('Kasa ASR heard silence. Please try speaking closer to the mic.');
+              handleNoSpeech();
               return;
             }
             if (autoSubmit) {
@@ -1093,8 +1215,10 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
                   streamedReply = bridgeResp.reply;
                   streamedSpeechRequestId = requestId;
                 } else if (!playBackendAudio(result.audio_base64, result.mime_type, requestId)) {
-                  speak(bridgeResp.reply);
+                  speak(bridgeResp.reply, false);
                 }
+              } else {
+                scheduleAutoListen();
               }
             }
           },
@@ -1104,7 +1228,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
               const fallback = streamedReply;
               streamedReply = '';
               streamedSpeechRequestId = null;
-              speak(fallback);
+              speak(fallback, false);
               return;
             }
             setIsProcessingSpeech(false);
@@ -1112,9 +1236,22 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
             setInterimTranscript('');
             setLastError(msg);
             showToast(msg, 'warning');
+            conversationActiveRef.current = false;
+            setIsConversationActive(false);
           },
           onEnd: () => {
-            if (voiceRequestId === voiceRequestIdRef.current) kasaRecRef.current = null;
+            if (voiceRequestId !== voiceRequestIdRef.current) return;
+            kasaRecRef.current = null;
+            if (
+              streamedReply &&
+              !streamedAudioReceived &&
+              streamedSpeechRequestId === speechRequestIdRef.current
+            ) {
+              const fallback = streamedReply;
+              streamedReply = '';
+              streamedSpeechRequestId = null;
+              speak(fallback, false);
+            }
           },
         });
         kasaRecRef.current = rec;
@@ -1122,6 +1259,8 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       }
 
       // Android uses its speech service here when no offline Kasa model is ready.
+      let receivedBrowserSpeech = false;
+      let handledBrowserSilence = false;
       const session = startAsrSession({
         lang: prefs.lang,
         continuous: false,
@@ -1133,22 +1272,38 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         },
         onInterim: (text) => setInterimTranscript(text),
         onFinal: (text) => {
+          receivedBrowserSpeech = true;
           setInterimTranscript('');
           if (autoSubmit) {
-            processCommand(text);
+            processCommand(text, false);
           }
         },
         onEnd: () => {
           setIsListening(false);
           setInterimTranscript('');
           asrRef.current = null;
+          if (
+            !receivedBrowserSpeech &&
+            !handledBrowserSilence &&
+            conversationActiveRef.current
+          ) {
+            handledBrowserSilence = true;
+            handleNoSpeech();
+          }
         },
         onError: (err) => {
           setIsListening(false);
           setInterimTranscript('');
           asrRef.current = null;
+          if (err.code === 'no-speech' && conversationActiveRef.current) {
+            handledBrowserSilence = true;
+            handleNoSpeech();
+            return;
+          }
           setLastError(err.message);
           showToast(err.message, 'warning');
+          conversationActiveRef.current = false;
+          setIsConversationActive(false);
         },
       });
       asrRef.current = session;
@@ -1158,12 +1313,14 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       buildRemoteContext,
       cancelSpeech,
       executeActions,
+      handleDirectCommand,
       isAndroidNative,
       isListening,
       isProcessingSpeech,
       kasaReadyForAsr,
       kasaReadyForTts,
       kasaStatus.url,
+      handleNoSpeech,
       lastProductId,
       offlineAsrStatus.ready,
       playBackendAudio,
@@ -1175,11 +1332,19 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
       speak,
       stop,
       stopListening,
+      scheduleAutoListen,
     ]
   );
 
+  startListeningRef.current = startListening;
+
   useEffect(() => {
     return () => {
+      conversationActiveRef.current = false;
+      if (nextListenTimerRef.current !== null) {
+        window.clearTimeout(nextListenTimerRef.current);
+        nextListenTimerRef.current = null;
+      }
       if (kasaAsrActiveRef.current) {
         kasaAsrActiveRef.current = false;
         void abortKasaAsrRecording();
@@ -1275,6 +1440,7 @@ export const VoiceAssistantProvider: React.FC<{ children: React.ReactNode }> = (
         voiceURI: prefs.voiceURI,
         isSpeaking,
         isListening,
+        isConversationActive,
         isProcessingSpeech,
         interimTranscript,
         lastError,

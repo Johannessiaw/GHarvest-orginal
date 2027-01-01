@@ -48,7 +48,7 @@ export interface KasaRemoteContext {
 export class KasaUnavailableError extends Error {}
 
 const configuredWorkerUrl = (import.meta.env.VITE_KASA_SPEECH_URL as string | undefined)?.trim();
-const DEFAULT_WORKER_URL = configuredWorkerUrl || '';
+const DEFAULT_WORKER_URL = configuredWorkerUrl || (import.meta.env.DEV ? '/kasa-api' : '');
 const STORAGE_KEY = 'gharvest_kasa_worker_url';
 
 export function getStoredKasaUrl(): string {
@@ -56,7 +56,7 @@ export function getStoredKasaUrl(): string {
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved !== null) {
       const cleaned = saved.trim();
-      if (!Capacitor.isNativePlatform() || !cleaned.startsWith('/')) return cleaned;
+      if (cleaned && (!Capacitor.isNativePlatform() || !cleaned.startsWith('/'))) return cleaned;
       window.localStorage.removeItem(STORAGE_KEY);
     }
   } catch {
@@ -435,6 +435,8 @@ export function startKasaVoiceTurn(options: {
   context?: KasaRemoteContext;
   onStart?: () => void;
   onProcessing?: () => void;
+  onNoSpeech?: () => void;
+  onTranscript?: (transcript: string) => void;
   onResult: (result: KasaVoiceTurnResult) => void;
   onAudioChunk?: (
     base64: string,
@@ -446,9 +448,21 @@ export function startKasaVoiceTurn(options: {
   onEnd?: () => void;
   synthesize?: boolean;
 }): KasaRecordingSession {
+  const maxRecordingMs = 15_000;
+  const endOfSpeechSilenceMs = 3_000;
+  const noSpeechTimeoutMs = 10_000;
   const cleanUrl = options.url.trim().replace(/\/+$/, '');
   let recorder: MediaRecorder | null = null;
   let stream: MediaStream | null = null;
+  let audioContext: AudioContext | null = null;
+  let audioSource: MediaStreamAudioSourceNode | null = null;
+  let analyser: AnalyserNode | null = null;
+  let silenceMonitor: number | null = null;
+  let recordingTimeout: number | null = null;
+  let recordingStartedAt = 0;
+  let lastSpeechAt = 0;
+  let speechDetected = false;
+  let noSpeechDetected = false;
   let aborted = false;
   let finished = false;
   let turnSubmitted = false;
@@ -464,10 +478,66 @@ export function startKasaVoiceTurn(options: {
   };
 
   const cleanupStream = () => {
+    if (silenceMonitor !== null) {
+      window.clearInterval(silenceMonitor);
+      silenceMonitor = null;
+    }
+    if (recordingTimeout !== null) {
+      window.clearTimeout(recordingTimeout);
+      recordingTimeout = null;
+    }
+    audioSource?.disconnect();
+    audioSource = null;
+    analyser?.disconnect();
+    analyser = null;
+    if (audioContext && audioContext.state !== 'closed') {
+      void audioContext.close();
+    }
+    audioContext = null;
     if (stream) {
       stream.getTracks().forEach((t) => t.stop());
       stream = null;
     }
+  };
+
+  const monitorSpeech = () => {
+    const AudioContextCtor =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!stream || !AudioContextCtor) return;
+
+    audioContext = new AudioContextCtor();
+    audioSource = audioContext.createMediaStreamSource(stream);
+    analyser = audioContext.createAnalyser();
+    analyser.fftSize = 1024;
+    const silentGain = audioContext.createGain();
+    silentGain.gain.value = 0;
+    audioSource.connect(analyser);
+    analyser.connect(silentGain);
+    silentGain.connect(audioContext.destination);
+    void audioContext.resume();
+
+    const samples = new Float32Array(analyser.fftSize);
+    recordingStartedAt = Date.now();
+    lastSpeechAt = recordingStartedAt;
+    silenceMonitor = window.setInterval(() => {
+      if (!analyser || recorder?.state !== 'recording') return;
+      analyser.getFloatTimeDomainData(samples);
+      let sumSquares = 0;
+      for (const sample of samples) sumSquares += sample * sample;
+      const rms = Math.sqrt(sumSquares / samples.length);
+      const now = Date.now();
+
+      if (rms >= 0.02) {
+        speechDetected = true;
+        lastSpeechAt = now;
+      } else if (speechDetected && now - lastSpeechAt >= endOfSpeechSilenceMs) {
+        recorder.stop();
+      } else if (!speechDetected && now - recordingStartedAt >= noSpeechTimeoutMs) {
+        noSpeechDetected = true;
+        recorder.stop();
+      }
+    }, 100);
   };
 
   const fail = (message: string) => {
@@ -564,6 +634,7 @@ export function startKasaVoiceTurn(options: {
         }
         if (message.type === 'transcript') {
           transcript = typeof message.text === 'string' ? message.text : '';
+          if (transcript) options.onTranscript?.(transcript);
           return;
         }
         if (message.type === 'ai_action') {
@@ -681,10 +752,19 @@ export function startKasaVoiceTurn(options: {
       recorder.onstop = () => {
         cleanupStream();
         if (aborted) {
+          chunks.length = 0;
           finish();
           return;
         }
+        if (noSpeechDetected) {
+          chunks.length = 0;
+          finish();
+          socket?.close();
+          options.onNoSpeech?.();
+          return;
+        }
         const blob = new Blob(chunks, { type: recorder?.mimeType || 'audio/webm' });
+        chunks.length = 0;
         if (blob.size < 400) {
           fail('No speech captured. Please hold and speak clearly.');
           return;
@@ -694,6 +774,10 @@ export function startKasaVoiceTurn(options: {
       };
 
       recorder.start();
+      monitorSpeech();
+      recordingTimeout = window.setTimeout(() => {
+        if (recorder?.state === 'recording') recorder.stop();
+      }, maxRecordingMs);
       options.onStart?.();
     } catch (error) {
       cleanupStream();
@@ -714,6 +798,7 @@ export function startKasaVoiceTurn(options: {
     },
     abort: () => {
       aborted = true;
+      chunks.length = 0;
       socket?.send(JSON.stringify({ type: 'interrupt' }));
       socket?.close();
       if (recorder && recorder.state !== 'inactive') {

@@ -142,6 +142,16 @@ export interface CommunityPost {
   isStaffPost?: boolean;
 }
 
+export interface UserStatusUpdate {
+  id: string;
+  authorId: string;
+  author: string;
+  body: string;
+  imageUrl?: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
 export interface TrendingItem {
   id: string;
   name: string;
@@ -154,20 +164,11 @@ export interface TrendingItem {
 export interface OutbreakItem {
   id: string;
   title: string;
+  imageUrl?: string;
   region: string;
   severity: 'High' | 'Medium' | 'Low';
   description: string;
   date: string;
-}
-
-export interface ReelItem {
-  id: string;
-  author: string;
-  title: string;
-  duration: string;
-  gradientFrom: string;
-  gradientTo: string;
-  url?: string;
 }
 
 export interface GhanaIdCard {

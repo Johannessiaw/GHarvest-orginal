@@ -293,10 +293,9 @@ export class GHarvestKofiBridge {
     }
   ): KofiBridgeTurnResult {
     const clean = text.trim();
-    const low = clean.toLowerCase();
 
     // 1. Direct app-shell accessibility commands (instant navigation / control)
-    const direct = this.matchDirectAppCommand(low, language, context);
+    const direct = this.respondDirect(clean, language, context);
     if (direct) {
       return direct;
     }
@@ -314,6 +313,18 @@ export class GHarvestKofiBridge {
       actions,
       raw,
     };
+  }
+
+  respondDirect(
+    text: string,
+    language: 'en-GH' | 'tw',
+    context: {
+      appRoute: 'splash' | 'signin' | 'main' | 'admin';
+      listings: MarketplaceItem[];
+      lastProductId: string | null;
+    }
+  ): KofiBridgeTurnResult | null {
+    return this.matchDirectAppCommand(text.trim().toLowerCase(), language, context);
   }
 
   fromRemoteResponse(
@@ -341,11 +352,7 @@ export class GHarvestKofiBridge {
       slots: response.slots || {},
       expectsFollowup: Boolean(response.expects_followup),
     };
-    const directAction = this.matchDirectAppCommand(
-      text.trim().toLowerCase(),
-      language,
-      context,
-    );
+    const directAction = this.respondDirect(text, language, context);
     const actions = directAction
       ? directAction.actions
       : this.translateEngineAction(raw, text, context);
@@ -391,6 +398,23 @@ export class GHarvestKofiBridge {
         expectsFollowup: false,
       },
     });
+
+    if (/\b(?:go|take|bring|return)\s+(?:me\s+)?(?:(?:back|to)\s+)*(?:the\s+)?home\b|\bhome screen\b/.test(low)) {
+      if (context.appRoute === 'splash') {
+        return makeResult(
+          isTwi ? 'Merebue GHarvest.' : 'Opening GHarvest.',
+          'start_app',
+          [{ type: 'start_app' }],
+          'home'
+        );
+      }
+      return makeResult(
+        isTwi ? 'Merebue fie (Home).' : 'Going home.',
+        'go_home',
+        [{ type: 'nav_tab', tab: 'home' }],
+        'home'
+      );
+    }
 
     if (/^(get started|start app|enter app|hyɛ ase)$/.test(low) && context.appRoute === 'splash') {
       return makeResult(

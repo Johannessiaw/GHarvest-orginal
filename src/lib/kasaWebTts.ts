@@ -175,10 +175,7 @@ export async function downloadWebKasaTtsModel(options?: {
     throw new Error('This browser cannot cache offline voice models (requires HTTPS or localhost).');
   }
   const existing = await getWebKasaTtsStatus();
-  if (existing.ready) {
-    void warmupWebKasaTts();
-    return existing;
-  }
+  if (existing.ready) return existing;
   if (downloadAbortController) return currentStatus;
 
   const url = options?.url?.startsWith('https://') ? options.url : MODEL_URL;
@@ -275,8 +272,6 @@ export async function downloadWebKasaTtsModel(options?: {
       errorMessage: '',
     });
 
-    // Immediately warm up the WASM session in the background so the first reply is fast.
-    void warmupWebKasaTts(combined);
     return readyStatus;
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
